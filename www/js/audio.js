@@ -177,21 +177,25 @@ const SA = (function () {
   function burst(opts) { burstAt(now(), opts); }
 
   /* جدولة حبيبات صوتية على ساعة الـAudioContext (مش setInterval للصوت نفسه).
-     بنحجز لقدام ٣ ثواني، فالصوت بيفضل منتظم حتى لو الشاشة مقفولة والـJS اتبطأ. */
+     بنحجز لقدام ١٢ ثانية، فالصوت بيفضل منتظم حتى لو الشاشة مقفولة
+     والـJS اتبطأ أو المتصفح خفّف المؤقتات في الخلفية. */
   function grainScheduler(minGap, maxGap, make) {
     let next = now() + 0.05;
     let alive = true;
     function fill() {
       if (!alive || !ctx || ctx.state !== 'running') return;
-      const horizon = now() + 3;
+      const horizon = now() + 12;
+      /* لو الـJS اتوقف فترة طويلة (شاشة مقفولة مثلًا)، بنكمل من دلوقتي
+         بدل ما نجدول حبيبات في الماضي تطلع كلها مع بعض مرة واحدة */
+      if (next < now() - 0.5) next = now() + 0.05;
       let guard = 0;
-      while (next < horizon && guard++ < 400) {
+      while (next < horizon && guard++ < 3000) {
         try { make(next); } catch (e) {}
         next += minGap + Math.random() * (maxGap - minGap);
       }
     }
     fill();
-    const id = setInterval(fill, 700);
+    const id = setInterval(fill, 500);
     return function stop() { alive = false; clearInterval(id); };
   }
 
@@ -210,8 +214,12 @@ const SA = (function () {
         t += dur;
       }
     }
-    chain(24);
-    const id = setInterval(() => { if (alive && t < now() + 20) chain(12); }, 4000);
+    chain(30);
+    const id = setInterval(() => {
+      if (!alive) return;
+      if (t < now() - 0.5) t = now();
+      if (t < now() + 45) chain(12);
+    }, 2000);
     return function stop() { alive = false; clearInterval(id); };
   }
 
@@ -787,9 +795,10 @@ const SA = (function () {
         make(nextAt);
         const id = setInterval(() => {
           if (stopped || !ctx || ctx.state !== 'running') return;
+          if (nextAt < now() - period) nextAt = now() + 0.15;
           let guard = 0;
-          while (nextAt < now() + 4 && guard++ < 4) { nextAt += period; make(nextAt); }
-        }, 1000);
+          while (nextAt < now() + 12 && guard++ < 8) { nextAt += period; make(nextAt); }
+        }, 800);
         stopTimer = () => clearInterval(id);
       }).catch(() => {});
     }

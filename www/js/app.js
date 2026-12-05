@@ -189,7 +189,11 @@
     { id: 'ses10', name: 'تركيز وبيتا', desc: 'بيتا ثنائية + موسيقى', layers: [['bbeta', 0.45], ['gmusic', 0.4]], tabs: ['sessions'] },
     { id: 'ses11', name: 'استرخاء وأوعية', desc: 'ألفا + أوعية غنائية', layers: [['balpha', 0.45], ['gbowl', 0.4]], tabs: ['sessions', 'sleep'] },
     { id: 'ses12', name: 'تأمل عميق', desc: 'ثيتا + أوعية + موسيقى', layers: [['itheta', 0.45], ['gbowl', 0.35], ['gmusic', 0.3]], tabs: ['sessions'] },
-    { id: 'ses13', name: 'نوم بمطر حقيقي', desc: 'ثيتا + مطر مسجّل', layers: [['itheta', 0.45], ['xrain', 0.55]], tabs: ['sessions', 'sleep'] }
+    { id: 'ses13', name: 'نوم بمطر حقيقي', desc: 'ثيتا + مطر مسجّل', layers: [['itheta', 0.45], ['xrain', 0.55]], tabs: ['sessions', 'sleep'] },
+    { id: 'ses14', name: 'مطر وأوعية وثيتا', desc: 'ثيتا إيقاعية + أوعية + مطر مسجّل', layers: [['itheta', 0.45], ['gbowl', 0.35], ['xrain', 0.5]], tabs: ['sessions', 'sleep', 'bands'] },
+    { id: 'ses15', name: 'نوم عميق ثقيل', desc: 'دلتا إيقاعية + ضوضاء بنية + مطر مسجّل', layers: [['idelta', 0.4], ['nbrown', 0.5], ['xrain', 0.45]], tabs: ['sessions', 'sleep', 'bands'] },
+    { id: 'ses16', name: 'تركيز طويل', desc: 'بيتا إيقاعية + باد هادي + جدول ماء', layers: [['ibeta', 0.3], ['gpad', 0.4], ['xstream', 0.25]], tabs: ['sessions', 'bands'] },
+    { id: 'ses17', name: 'شومان وأوعية', desc: '٧٫٨٣ هرتز إيقاعية + أوعية غنائية', layers: [['isch7_83', 0.45], ['gbowl', 0.35]], tabs: ['sessions', 'bands'] }
   ];
   SESSIONS.forEach((s) => push({ id: s.id, kind: 'session', name: s.name, desc: s.desc, tabs: s.tabs, layers: s.layers, label: 'جلسة' }));
 
@@ -478,16 +482,33 @@
     const t = ctxClock();
     player.startedAtCtx = t != null ? t - player.elapsed : null;
   }
-  /* خفض الصوت مجدول على ساعة الـAudioContext: بينفذ حتى لو الشاشة مقفولة والـJS اتبطأ */
+  /* خفض الصوت مجدول على ساعة الـAudioContext: بينفذ حتى لو الشاشة مقفولة والـJS اتبطأ.
+     لو مؤقت النوم ومدة الجلسة شغالين مع بعض، بنمشي على أقرب وقت فيهم
+     بدل ما كل واحد يلغي جدولة التاني. */
+  function fadeLeft() {
+    const t = ctxClock();
+    const parts = [];
+    if (player.duration) parts.push(player.duration - player.elapsed);
+    if (player.sleepAtCtx != null && t != null) parts.push(player.sleepAtCtx - t);
+    else if (player.sleepAt) parts.push((player.sleepAt - Date.now()) / 1000);
+    const live = parts.filter((v) => v > 0.5);
+    return live.length ? Math.min.apply(null, live) : 0;
+  }
   function scheduleSessionFade() {
-    if (!player.duration) return;
-    const left = player.duration - player.elapsed;
+    const left = fadeLeft();
     if (left > 0.5) SA.fadeOutIn(left);
+    else SA.resetMaster();
   }
 
   function startPlayback() {
     const s = byId(player.id);
     if (!s) return;
+    if (mixPlaying) {
+      /* المشغل والمزيج مش بيشتغلوا مع بعض، فبنقفل المزيج قبل ما نبدأ */
+      mix.forEach((l) => SA.stop('mix:' + l.id));
+      mixPlaying = false;
+      renderMix();
+    }
     SA.setMasterVolume(settings.volume);
     SA.resetMaster();
     SA.play('player', soundFor(s), 1);
@@ -638,7 +659,7 @@
       const t = ctxClock();
       player.sleepAt = m ? Date.now() + m * 60000 : 0;
       player.sleepAtCtx = m && t != null ? t + m * 60 : null;
-      if (m) SA.fadeOutIn(m * 60); else SA.resetMaster();
+      scheduleSessionFade();
       closeSheet();
       updatePlayerUI();
       toast(m ? 'مؤقت النوم: ' + arNum(m) + ' دقيقة' : 'المؤقت اتقفل');
@@ -749,7 +770,18 @@
   });
 
   function syncMixAudio() {
-    SA.stopAll();
+    if (player.playing) {
+      /* المزيج بيقفل المشغل: بنظبط حالة المشغل وشاشته كمان
+         بدل ما يفضل معلّم «شغال» وهو ساكت */
+      player.elapsed = elapsedNow();
+      player.playing = false;
+      SA.stop('player');
+      updatePlayerUI();
+      renderLib();
+      renderFavs();
+    }
+    mix.forEach((l) => SA.stop('mix:' + l.id));
+    SA.resetMaster();
     mixPlaying = false;
     if (!mix.length) return;
     SA.setMasterVolume(settings.volume);
@@ -771,7 +803,10 @@
 
   function removeLayer(id) {
     mix = mix.filter((l) => l.id !== id);
-    if (mixPlaying) { SA.stop('mix:' + id); if (!mix.some((l) => l.on)) mixPlaying = false; }
+    if (mixPlaying) {
+      SA.stop('mix:' + id);
+      if (!mix.some((l) => l.on)) { mixPlaying = false; MediaSessionBridge.stop(); }
+    }
     renderMix();
   }
 
@@ -847,6 +882,18 @@
   }
 
   function loadSession(s) {
+    if (mix.length) {
+      const same = mix.length === s.layers.length &&
+        mix.every((l) => s.layers.some(([id, vol]) => id === l.id && Math.abs(vol - l.vol) < 0.001));
+      if (!same) {
+        /* الجلسة بتحل محل المزيج اللي في الميكسر، فبنحفظ نسخة منه
+           في «المزائج المحفوظة» عشان مفيش حاجة تضيع */
+        savedMixes.push({ name: 'قبل جلسة ' + s.name, layers: JSON.parse(JSON.stringify(mix)), at: Date.now() });
+        if (savedMixes.length > 12) savedMixes = savedMixes.slice(-12);
+        writeJSON(LS.mixes, savedMixes);
+        renderSavedMixes();
+      }
+    }
     mix = s.layers.map(([id, vol]) => ({ id, vol, on: true }));
     SA.stopAll();
     mixPlaying = false;
@@ -1085,7 +1132,13 @@
   document.addEventListener('DOMContentLoaded', boot);
   if (document.readyState !== 'loading') boot();
 
-  /* إيقاف الصوت عند تصغير التطبيق لفترة طويلة غير مطلوب؛ نتركه يعمل */
-  window.addEventListener('pagehide', () => { try { SA.suspend(); } catch (e) {} });
+  /* الصوت بيفضل شغال لما التطبيق يروح للخلفية أو الشاشة تقفل:
+     خدمة التشغيل الأمامية في أندرويد هي اللي بتحافظ عليه،
+     فمبنوقفش المحرك هنا إلا لو الصفحة بتتقفل خلاص في المتصفح. */
+  window.addEventListener('pagehide', (e) => {
+    const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    if (native || e.persisted) return;
+    try { SA.suspend(); } catch (err) {}
+  });
   window.addEventListener('pageshow', () => { try { SA.unsuspend(); } catch (e) {} });
 })();
