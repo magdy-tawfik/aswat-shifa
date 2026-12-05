@@ -41,6 +41,30 @@ const SA = (function () {
     g.linearRampToValueAtTime(Math.max(to, 0.0001), t + (sec || 1.2));
   }
 
+  /* جدولة خفض تدريجي للصوت ينتهي عند وقت محدد (بالثواني) على ساعة AudioContext.
+     الجدولة بتحصل في محرك الصوت نفسه، فبتنفذ حتى لو الشاشة مقفولة والـJS اتبطأ. */
+  function fadeOutIn(seconds) {
+    if (!master) return;
+    const t = now();
+    const g = master.gain;
+    const secs = Math.max(0.5, seconds);
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(Math.max(g.value, 0.0001), t);
+    g.linearRampToValueAtTime(0.0001, t + secs);
+  }
+
+  /* إرجاع الماستر لمستواه الطبيعي وإلغاء أي جدولة (بعد انتهاء مؤقت). */
+  function resetMaster() {
+    if (!master) return;
+    const t = now();
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(Math.max(masterVol, 0.0001), t);
+  }
+
+  function currentTime() {
+    return ctx ? ctx.currentTime : null;
+  }
+
   function setMasterVolume(v) {
     masterVol = Math.min(1, Math.max(0, v));
     if (master && layers.size) fadeMaster(masterVol, 0.35);
@@ -419,6 +443,6 @@ const SA = (function () {
   return {
     init, resume, play, stop, stopAll, has, count, setLayerVolume,
     setMasterVolume, getMasterVolume, getAnalyser, getCtx, isRunning,
-    suspend, unsuspend, noiseBuffer
+    suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime
   };
 })();

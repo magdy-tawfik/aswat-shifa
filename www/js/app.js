@@ -338,23 +338,50 @@
     renderFavs();
   }
 
+  /* ---- ساعة الجلسة: AudioContext.currentTime هو المرجع، وساعة الجهاز احتياطي ---- */
+  function ctxClock() {
+    const c = SA.getCtx();
+    return (c && c.state === 'running') ? c.currentTime : null;
+  }
+  function elapsedNow() {
+    const t = ctxClock();
+    if (t != null && player.startedAtCtx != null) return Math.max(0, t - player.startedAtCtx);
+    return Math.max(0, (Date.now() - player.startedAt) / 1000);
+  }
+  function markStart() {
+    player.startedAt = Date.now() - player.elapsed * 1000;
+    const t = ctxClock();
+    player.startedAtCtx = t != null ? t - player.elapsed : null;
+  }
+  /* خفض الصوت مجدول على ساعة الـAudioContext: بينفذ حتى لو الشاشة مقفولة والـJS اتبطأ */
+  function scheduleSessionFade() {
+    if (!player.duration) return;
+    const left = player.duration - player.elapsed;
+    if (left > 0.5) SA.fadeOutIn(left);
+  }
+
   function startPlayback() {
     const s = byId(player.id);
     if (!s) return;
     SA.setMasterVolume(settings.volume);
+    SA.resetMaster();
     SA.play('player', soundFor(s), 1);
     player.playing = true;
-    player.startedAt = Date.now() - player.elapsed * 1000;
+    markStart();
+    scheduleSessionFade();
     lastSession = { id: s.id, at: Date.now() };
     writeJSON(LS.last, lastSession);
+    MediaSessionBridge.start(s.name, s.hz ? s.hz + ' Hz' : (s.desc || ''));
     updateOrb();
     if (s.stereo) toast('استخدم سماعة ستيريو للنبضات الثنائية');
   }
 
   function pause() {
-    player.elapsed = (Date.now() - player.startedAt) / 1000;
+    player.elapsed = elapsedNow();
     SA.stop('player');
+    SA.resetMaster();
     player.playing = false;
+    MediaSessionBridge.setPlaying(false);
     updatePlayerUI();
     renderLib();
     renderFavs();
@@ -362,8 +389,12 @@
 
   function stopPlayback() {
     SA.stop('player');
+    SA.resetMaster();
     player.playing = false;
     player.elapsed = 0;
+    player.sleepAt = 0;
+    player.sleepAtCtx = null;
+    MediaSessionBridge.stop();
     updatePlayerUI();
     renderLib();
     renderFavs();
@@ -423,7 +454,8 @@
   $('#progress').addEventListener('input', (e) => {
     if (!player.duration) return;
     player.elapsed = Number(e.target.value);
-    player.startedAt = Date.now() - player.elapsed * 1000;
+    markStart();
+    if (player.playing) { SA.resetMaster(); scheduleSessionFade(); }
     $('#tCur').textContent = fmt(player.elapsed);
   });
 
@@ -465,7 +497,9 @@
     if (d) {
       player.duration = Number(d.dataset.dur) * 60;
       player.elapsed = 0;
-      player.startedAt = Date.now();
+      markStart();
+      SA.resetMaster();
+      if (player.playing) scheduleSessionFade();
       closeSheet();
       updatePlayerUI();
       return;
@@ -473,7 +507,10 @@
     const sv = e.target.closest('[data-sleep]');
     if (sv) {
       const m = Number(sv.dataset.sleep);
+      const t = ctxClock();
       player.sleepAt = m ? Date.now() + m * 60000 : 0;
+      player.sleepAtCtx = m && t != null ? t + m * 60 : null;
+      if (m) SA.fadeOutIn(m * 60); else SA.resetMaster();
       closeSheet();
       updatePlayerUI();
       toast(m ? 'مؤقت النوم: ' + arNum(m) + ' دقيقة' : 'المؤقت اتقفل');
@@ -592,6 +629,8 @@
     if (!active.length) return;
     active.forEach((l) => SA.play('mix:' + l.id, mixSound(l.id), l.vol));
     mixPlaying = true;
+    const names = active.map((l) => (byId(l.id) || {}).name).filter(Boolean).join(' + ');
+    MediaSessionBridge.start('مزيج الأصوات', names);
   }
 
   function addLayer(id) {
@@ -620,7 +659,9 @@
   $('#playMix').addEventListener('click', () => {
     if (mixPlaying) {
       SA.stopAll();
+      SA.resetMaster();
       mixPlaying = false;
+      MediaSessionBridge.stop();
       renderMix();
       return;
     }
@@ -639,7 +680,9 @@
     const a = e.target.closest('[data-act]');
     if (a && a.dataset.act === 'clear') {
       SA.stopAll();
+      SA.resetMaster();
       mixPlaying = false;
+      MediaSessionBridge.stop();
       mix = [];
       renderMix();
       closeSheet();
@@ -758,11 +801,13 @@
   /* ============ حلقة الوقت ============ */
   function tick() {
     if (player.playing) {
-      player.elapsed = (Date.now() - player.startedAt) / 1000;
+      player.elapsed = elapsedNow();
       if (player.duration && player.elapsed >= player.duration) {
         if (player.loop) {
           player.elapsed = 0;
-          player.startedAt = Date.now();
+          markStart();
+          SA.resetMaster();
+          scheduleSessionFade();
         } else {
           stopPlayback();
           toast('خلصت الجلسة — استريح شوية');
@@ -771,11 +816,18 @@
       $('#tCur').textContent = fmt(player.elapsed);
       $('#progress').value = Math.min(player.elapsed, player.duration || 1);
     }
-    if (player.sleepAt && Date.now() >= player.sleepAt) {
+    const tNow = ctxClock();
+    const sleepDone = player.sleepAt && (player.sleepAtCtx != null && tNow != null
+      ? tNow >= player.sleepAtCtx
+      : Date.now() >= player.sleepAt);
+    if (sleepDone) {
       player.sleepAt = 0;
+      player.sleepAtCtx = null;
       SA.stopAll();
+      SA.resetMaster();
       mixPlaying = false;
       player.playing = false;
+      MediaSessionBridge.stop();
       renderMix();
       updatePlayerUI();
       renderLib();
@@ -854,6 +906,22 @@
   /* ============ التشغيل ============ */
   function boot() {
     if (location.search.indexOf('shot') >= 0) document.body.classList.add('shot');
+    MediaSessionBridge.onAction((action) => {
+      if (action === 'play') {
+        if (!player.playing) { startPlayback(); updatePlayerUI(); renderLib(); renderFavs(); }
+        else if (!mixPlaying && mix.length) { syncMixAudio(); renderMix(); }
+      } else if (action === 'pause') {
+        if (player.playing) { pause(); updatePlayerUI(); }
+        if (mixPlaying) { SA.stopAll(); SA.resetMaster(); mixPlaying = false; MediaSessionBridge.setPlaying(false); renderMix(); }
+      } else if (action === 'next') {
+        step(1);
+      } else if (action === 'previous') {
+        step(-1);
+      } else if (action === 'stop') {
+        stopPlayback();
+        if (mixPlaying) { SA.stopAll(); SA.resetMaster(); mixPlaying = false; MediaSessionBridge.stop(); renderMix(); }
+      }
+    });
     SA.setMasterVolume(settings.volume);
     syncSettingsUI();
     renderHome();
