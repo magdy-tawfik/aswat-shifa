@@ -7,9 +7,9 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.media.MediaMetadata;
-import android.media.session.MediaSession;
-import android.media.session.PlaybackState;
+import android.support.v4.media.MediaMetadataCompat;
+import android.support.v4.media.session.MediaSessionCompat;
+import android.support.v4.media.session.PlaybackStateCompat;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -36,7 +36,7 @@ public class PlaybackService extends Service {
     /** يحطها البلجن عشان نبلّغ الـJS بأزرار السماعة. */
     public static AswatMediaPlugin plugin = null;
 
-    private MediaSession session;
+    private MediaSessionCompat session;
     private PowerManager.WakeLock wakeLock;
     private String title = "صوت الصفاء";
     private String subtitle = "";
@@ -51,9 +51,9 @@ public class PlaybackService extends Service {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aswat:playback");
             wakeLock.setReferenceCounted(false);
         }
-        session = new MediaSession(this, "AswatMediaSession");
-        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
-        session.setCallback(new MediaSession.Callback() {
+        session = new MediaSessionCompat(this, "AswatMediaSession");
+        session.setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        session.setCallback(new MediaSessionCompat.Callback() {
             @Override public void onPlay() { emit("play"); }
             @Override public void onPause() { emit("pause"); }
             @Override public void onStop() { emit("stop"); }
@@ -99,25 +99,25 @@ public class PlaybackService extends Service {
     }
 
     private void applyMetadata() {
-        MediaMetadata md = new MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, "صوت الصفاء")
+        MediaMetadataCompat md = new MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "صوت الصفاء")
             .build();
         session.setMetadata(md);
     }
 
     private void applyState() {
-        long actions = PlaybackState.ACTION_PLAY
-            | PlaybackState.ACTION_PAUSE
-            | PlaybackState.ACTION_PLAY_PAUSE
-            | PlaybackState.ACTION_STOP
-            | PlaybackState.ACTION_SKIP_TO_NEXT
-            | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
-        PlaybackState.Builder b = new PlaybackState.Builder()
+        long actions = PlaybackStateCompat.ACTION_PLAY
+            | PlaybackStateCompat.ACTION_PAUSE
+            | PlaybackStateCompat.ACTION_PLAY_PAUSE
+            | PlaybackStateCompat.ACTION_STOP
+            | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+            | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
+        PlaybackStateCompat.Builder b = new PlaybackStateCompat.Builder()
             .setActions(actions)
-            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                      playing ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : 0, playing ? 1f : 0f);
+            .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
+                      playing ? PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN : 0, playing ? 1f : 0f);
         session.setPlaybackState(b.build());
     }
 
@@ -170,11 +170,9 @@ public class PlaybackService extends Service {
         b.addAction(android.R.drawable.ic_media_next, "التالي", broadcastAction("next"));
         b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "إنهاء", serviceAction(ACTION_STOP, false));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            b.setStyle(new androidx.media.app.NotificationCompat.MediaStyle()
-                .setMediaSession(session.getSessionToken())
-                .setShowActionsInCompactView(0, 1, 2));
-        }
+        b.setStyle(new androidx.media.app.NotificationCompat.MediaStyle()
+            .setMediaSession(session.getSessionToken())
+            .setShowActionsInCompactView(0, 1, 2));
         return b.build();
     }
 

@@ -146,11 +146,11 @@ const SA = (function () {
     return osc;
   }
 
-  /* نبضة قصيرة: تُستخدم للمطر والنار والأجراس */
-  function burst(opts) {
-    if (!ctx || ctx.state !== 'running') return;
+  /* نبضة قصيرة على وقت محدد من ساعة الـAudioContext */
+  function burstAt(at, opts) {
+    if (!ctx) return;
     const o = opts || {};
-    const t = now();
+    const t = at != null ? at : now();
     const dur = o.dur || 0.08;
     const src = noiseSource(o.noise || 'white');
     const f = filter(o.filterType || 'bandpass', o.freq || 2000, o.q || 1.2);
@@ -160,103 +160,57 @@ const SA = (function () {
     g.gain.linearRampToValueAtTime(o.vol || 0.15, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.start(t);
-    src.stop(t + dur + 0.02);
+    src.stop(t + dur + 0.05);
+    setTimeout(() => { try { g.disconnect(); } catch (e) {} }, Math.max(0, (t - now() + dur + 0.3)) * 1000);
   }
 
-  /* ============================================================
-     أنواع الأصوات
-     كل نوع يرجّع { gain, stop }
-     ============================================================ */
+  function burst(opts) { burstAt(now(), opts); }
 
-  function makeTone(sound, out) {
-    const osc = ctx.createOscillator();
-    osc.type = sound.wave || 'sine';
-    osc.frequency.value = sound.hz;
-    const g = gainNode(1);
-    osc.connect(g); g.connect(out);
-    osc.start();
-    /* طبقة خفيفة جدًا من التوافقي لجعل النغمة أدفأ */
-    let harm = null;
-    if (!sound.pure) {
-      harm = ctx.createOscillator();
-      harm.type = 'sine';
-      harm.frequency.value = sound.hz * 2;
-      const hg = gainNode(0.045);
-      harm.connect(hg); hg.connect(out);
-      harm.start();
+  /* جدولة حبيبات صوتية على ساعة الـAudioContext (مش setInterval للصوت نفسه).
+     بنحجز لقدام ٣ ثواني، فالصوت بيفضل منتظم حتى لو الشاشة مقفولة والـJS اتبطأ. */
+  function grainScheduler(minGap, maxGap, make) {
+    let next = now() + 0.05;
+    let alive = true;
+    function fill() {
+      if (!alive || !ctx || ctx.state !== 'running') return;
+      const horizon = now() + 3;
+      let guard = 0;
+      while (next < horizon && guard++ < 400) {
+        try { make(next); } catch (e) {}
+        next += minGap + Math.random() * (maxGap - minGap);
+      }
     }
-    return {
-      gain: g,
-      stop() {
-        try { osc.stop(now() + 0.05); } catch (e) {}
-        if (harm) { try { harm.stop(now() + 0.05); } catch (e) {} }
-        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
-      }
-    };
+    fill();
+    const id = setInterval(fill, 700);
+    return function stop() { alive = false; clearInterval(id); };
   }
 
-  function makeBinaural(sound, out) {
-    const base = sound.hz || 200;
-    const beat = sound.beat || 10;
-    const merger = ctx.createChannelMerger(2);
-    const g = gainNode(1);
-    merger.connect(g); g.connect(out);
-    const mk = (freq, pan) => {
-      const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = freq;
-      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (p) { p.pan.value = pan; o.connect(p); p.connect(merger); }
-      else o.connect(merger);
-      o.start();
-      return o;
-    };
-    const left = mk(base, -1);
-    const right = mk(base + beat, 1);
-    return {
-      gain: g,
-      stop() {
-        try { left.stop(now() + 0.05); right.stop(now() + 0.05); } catch (e) {}
-        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+  /* حركة بطيئة عشوائية بزخم لمعامل صوتي، مجدولة على ساعة الـAudioContext.
+     بنحجز سلسلة ramps طويلة (دقايق) وبنزوّد عليها بشكل دوري. */
+  function drift(param, base, spread, minDur, maxDur) {
+    let t = now();
+    let cur = base;
+    let alive = true;
+    function chain(n) {
+      if (!alive || !ctx) return;
+      for (let i = 0; i < n; i++) {
+        const dur = minDur + Math.random() * (maxDur - minDur);
+        cur = Math.max(base - spread, Math.min(base + spread, cur + (Math.random() * 2 - 1) * spread * 0.45));
+        try { param.linearRampToValueAtTime(Math.max(0.0001, cur), t + dur); } catch (e) {}
+        t += dur;
       }
-    };
+    }
+    chain(24);
+    const id = setInterval(() => { if (alive && t < now() + 20) chain(12); }, 4000);
+    return function stop() { alive = false; clearInterval(id); };
   }
 
-  function makeNoise(sound, out) {
-    const src = noiseSource(sound.noise || 'white');
-    const g = gainNode(1);
-    let node = src;
-    if (sound.lowpass) { const f = filter('lowpass', sound.lowpass); node.connect(f); node = f; }
-    if (sound.highpass) { const f = filter('highpass', sound.highpass); node.connect(f); node = f; }
-    node.connect(g); g.connect(out);
-    src.start();
-    return {
-      gain: g,
-      stop() {
-        try { src.stop(now() + 0.05); } catch (e) {}
-        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
-      }
-    };
-  }
-
-  /* ---------- أصوات الطبيعة (توليد إجرائي) ---------- */
+  /* ---------- أصوات الطبيعة (توليد إجرائي + منظر حي) ---------- */
   function makeNature(kind, out) {
-    const timers = [];
+    const stops = [];
     const nodes = [];
     const g = gainNode(1);
     g.connect(out);
-
-    function every(minMs, maxMs, fn) {
-      let alive = true;
-      const tick = () => {
-        if (!alive) return;
-        fn();
-        const wait = minMs + Math.random() * (maxMs - minMs);
-        timers.push(setTimeout(tick, wait));
-      };
-      timers.push(setTimeout(tick, minMs));
-      return () => { alive = false; };
-    }
 
     function addNoise(kindName, filtType, freq, q, vol) {
       const src = noiseSource(kindName);
@@ -268,103 +222,151 @@ const SA = (function () {
       return { src, f, gg };
     }
 
+    function addLfo(rate, depth, target, base) {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = rate;
+      const gg = gainNode(depth);
+      osc.connect(gg); gg.connect(target);
+      if (base != null) target.value = base;
+      osc.start();
+      nodes.push(osc, gg);
+      return osc;
+    }
+
     if (kind === 'rain') {
-      addNoise('white', 'highpass', 900, 0.7, 0.5);
-      const band = addNoise('white', 'bandpass', 2400, 0.8, 0.35);
-      nodes.push(lfo(0.07, 0.12, band.gg.gain, 0.35));
-      every(120, 420, () => burst({ freq: 1200 + Math.random() * 2400, q: 6, dur: 0.05 + Math.random() * 0.08, vol: 0.10 + Math.random() * 0.12, dest: g }));
-    } else if (kind === 'wind') {
-      const w = addNoise('brown', 'lowpass', 500, 0.6, 0.9);
-      nodes.push(lfo(0.06, 0.35, w.gg.gain, 0.55));
-      nodes.push(lfo(0.043, 260, w.f.frequency, 480));
-      const whistle = addNoise('white', 'bandpass', 1100, 5, 0.08);
-      nodes.push(lfo(0.09, 0.06, whistle.gg.gain, 0.08));
-    } else if (kind === 'fire') {
-      const base = addNoise('brown', 'lowpass', 700, 0.7, 0.75);
-      nodes.push(lfo(0.4, 0.08, base.gg.gain, 0.7));
-      every(60, 260, () => burst({ freq: 1400 + Math.random() * 3000, q: 3, dur: 0.03 + Math.random() * 0.06, vol: 0.12 + Math.random() * 0.2, dest: g }));
-      every(700, 2200, () => burst({ freq: 300 + Math.random() * 300, q: 1.4, dur: 0.25, vol: 0.18, dest: g }));
+      addNoise('white', 'highpass', 900, 0.7, 0.34);
+      const band = addNoise('white', 'bandpass', 2600, 0.8, 0.26);
+      stops.push(drift(band.f.frequency, 2600, 1100, 4, 11));
+      stops.push(drift(band.gg.gain, 0.26, 0.10, 3, 8));
+      const bed = addNoise('pink', 'lowpass', 700, 0.6, 0.16);
+      stops.push(drift(bed.gg.gain, 0.16, 0.06, 6, 14));
+      const drops = gainNode(0.85); drops.connect(g); nodes.push(drops);
+      stops.push(drift(drops.gain, 0.85, 0.35, 5, 13));
+      stops.push(grainScheduler(0.05, 0.22, (t) => burstAt(t, {
+        freq: 1100 + Math.random() * 2600, q: 5 + Math.random() * 4,
+        dur: 0.035 + Math.random() * 0.07, vol: 0.07 + Math.random() * 0.10, dest: drops
+      })));
+      stops.push(grainScheduler(1.4, 4.2, (t) => burstAt(t, {
+        freq: 500 + Math.random() * 400, q: 1.1, dur: 0.35 + Math.random() * 0.3,
+        vol: 0.10 + Math.random() * 0.08, dest: drops
+      })));
     } else if (kind === 'ocean') {
-      const wave = addNoise('brown', 'lowpass', 420, 0.6, 0.75);
-      nodes.push(lfo(0.075, 0.42, wave.gg.gain, 0.5));
-      const surf = addNoise('white', 'bandpass', 1600, 0.7, 0.16);
-      nodes.push(lfo(0.075, 0.14, surf.gg.gain, 0.16));
-      nodes.push(lfo(0.05, 180, wave.f.frequency, 400));
+      const wave = addNoise('brown', 'lowpass', 420, 0.6, 0.62);
+      addLfo(0.072, 0.34, wave.gg.gain, 0.55);
+      addLfo(0.031, 0.18, wave.gg.gain, null);
+      stops.push(drift(wave.f.frequency, 420, 170, 9, 20));
+      const surf = addNoise('white', 'bandpass', 1700, 0.7, 0.13);
+      addLfo(0.072, 0.11, surf.gg.gain, 0.13);
+      const sub = ctx.createOscillator();
+      sub.type = 'sine'; sub.frequency.value = 62;
+      const subG = gainNode(0.10);
+      sub.connect(subG); subG.connect(g); sub.start();
+      nodes.push(sub, subG);
+      addLfo(0.072, 0.07, subG.gain, 0.10);
+      stops.push(grainScheduler(0.6, 2.6, (t) => burstAt(t, {
+        noise: 'white', freq: 2200 + Math.random() * 2500, q: 1.6,
+        dur: 0.25 + Math.random() * 0.4, vol: 0.02 + Math.random() * 0.045, dest: g
+      })));
+    } else if (kind === 'fire') {
+      const roar = addNoise('brown', 'lowpass', 620, 0.7, 0.5);
+      stops.push(drift(roar.gg.gain, 0.5, 0.16, 3, 9));
+      stops.push(drift(roar.f.frequency, 620, 220, 4, 10));
+      const hiss = addNoise('pink', 'highpass', 1800, 0.6, 0.06);
+      stops.push(drift(hiss.gg.gain, 0.06, 0.03, 5, 12));
+      const crack = gainNode(1); crack.connect(g); nodes.push(crack);
+      stops.push(grainScheduler(0.03, 0.16, (t) => burstAt(t, {
+        freq: 1500 + Math.random() * 3200, q: 3 + Math.random() * 3,
+        dur: 0.012 + Math.random() * 0.03, vol: 0.06 + Math.random() * 0.14, dest: crack
+      })));
+      stops.push(grainScheduler(0.7, 3.4, (t) => burstAt(t, {
+        freq: 260 + Math.random() * 340, q: 1.3,
+        dur: 0.18 + Math.random() * 0.25, vol: 0.10 + Math.random() * 0.16, dest: crack
+      })));
+    } else if (kind === 'wind') {
+      const w = addNoise('brown', 'lowpass', 500, 0.6, 0.72);
+      addLfo(0.06, 0.30, w.gg.gain, 0.5);
+      addLfo(0.043, 240, w.f.frequency, 480);
+      stops.push(drift(w.gg.gain, 0.55, 0.18, 6, 16));
+      stops.push(drift(w.f.frequency, 500, 200, 7, 18));
+      const whistle = addNoise('white', 'bandpass', 1100, 6, 0.07);
+      addLfo(0.09, 0.05, whistle.gg.gain, 0.07);
+      stops.push(drift(whistle.f.frequency, 1100, 420, 5, 14));
     } else if (kind === 'stream') {
-      const s = addNoise('white', 'bandpass', 1800, 0.9, 0.42);
-      nodes.push(lfo(0.8, 0.1, s.gg.gain, 0.4));
-      nodes.push(lfo(1.6, 0.06, s.gg.gain, 0.4));
-      addNoise('pink', 'highpass', 2500, 0.7, 0.12);
+      const s = addNoise('white', 'bandpass', 1800, 0.9, 0.36);
+      addLfo(0.8, 0.09, s.gg.gain, 0.34);
+      addLfo(1.6, 0.05, s.gg.gain, null);
+      stops.push(drift(s.f.frequency, 1800, 500, 4, 12));
+      addNoise('pink', 'highpass', 2500, 0.7, 0.10);
+      stops.push(grainScheduler(0.25, 1.1, (t) => burstAt(t, {
+        freq: 900 + Math.random() * 1800, q: 3,
+        dur: 0.06 + Math.random() * 0.1, vol: 0.02 + Math.random() * 0.05, dest: g
+      })));
     } else if (kind === 'forest' || kind === 'night') {
-      const low = addNoise('pink', 'lowpass', 1400, 0.6, 0.28);
-      nodes.push(lfo(0.05, 0.08, low.gg.gain, 0.26));
+      const low = addNoise('pink', 'lowpass', 1400, 0.6, 0.24);
+      addLfo(0.05, 0.07, low.gg.gain, 0.22);
+      stops.push(drift(low.gg.gain, 0.24, 0.08, 8, 20));
       if (kind === 'forest') {
-        every(900, 3200, () => {
+        stops.push(grainScheduler(0.9, 3.4, (t) => {
           const o = ctx.createOscillator();
           const gg = gainNode(0);
           o.type = 'sine';
-          const t = now();
-          const f0 = 1800 + Math.random() * 1400;
+          const f0 = 1700 + Math.random() * 1500;
           o.frequency.setValueAtTime(f0, t);
-          o.frequency.exponentialRampToValueAtTime(f0 * (1.2 + Math.random() * 0.5), t + 0.09);
+          o.frequency.exponentialRampToValueAtTime(f0 * (1.15 + Math.random() * 0.5), t + 0.09);
           o.connect(gg); gg.connect(g);
           gg.gain.setValueAtTime(0, t);
-          gg.gain.linearRampToValueAtTime(0.09, t + 0.02);
+          gg.gain.linearRampToValueAtTime(0.075, t + 0.02);
           gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-          o.start(t); o.stop(t + 0.2);
-        });
+          o.start(t); o.stop(t + 0.22);
+        }));
       } else {
-        every(500, 1400, () => {
+        stops.push(grainScheduler(0.45, 1.3, (t) => {
           const o = ctx.createOscillator();
           const gg = gainNode(0);
           o.type = 'sine';
-          const t = now();
-          o.frequency.value = 4200 + Math.random() * 700;
+          o.frequency.value = 4100 + Math.random() * 800;
           o.connect(gg); gg.connect(g);
           for (let i = 0; i < 3; i++) {
-            const s = t + i * 0.055;
-            gg.gain.setValueAtTime(0, s);
-            gg.gain.linearRampToValueAtTime(0.055, s + 0.008);
-            gg.gain.exponentialRampToValueAtTime(0.0001, s + 0.03);
+            const st = t + i * 0.055;
+            gg.gain.setValueAtTime(0, st);
+            gg.gain.linearRampToValueAtTime(0.045, st + 0.008);
+            gg.gain.exponentialRampToValueAtTime(0.0001, st + 0.03);
           }
-          o.start(t); o.stop(t + 0.3);
-        });
+          o.start(t); o.stop(t + 0.32);
+        }));
       }
     } else if (kind === 'bowl' || kind === 'bells') {
       const baseF = kind === 'bowl' ? 196 : 523;
-      const ring = () => {
-        const t = now();
+      const ring = (t) => {
         const partials = kind === 'bowl' ? [1, 2.76, 5.4] : [1, 2, 3, 4.2];
-        partials.forEach((p, i) => {
+        partials.forEach((pp, i) => {
           const o = ctx.createOscillator();
           const gg = gainNode(0);
           o.type = 'sine';
-          o.frequency.value = baseF * p;
+          o.frequency.value = baseF * pp;
           o.connect(gg); gg.connect(g);
-          const vol = 0.22 / (i + 1.4);
+          const vol = 0.2 / (i + 1.4);
           gg.gain.setValueAtTime(0, t);
           gg.gain.linearRampToValueAtTime(vol, t + 0.012);
           gg.gain.exponentialRampToValueAtTime(0.0001, t + 7);
           o.start(t); o.stop(t + 7.4);
         });
       };
-      ring();
-      every(kind === 'bowl' ? 9000 : 5000, kind === 'bowl' ? 15000 : 9000, ring);
+      stops.push(grainScheduler(kind === 'bowl' ? 9 : 5, kind === 'bowl' ? 16 : 10, ring));
     } else if (kind === 'thunder') {
-      const low = addNoise('brown', 'lowpass', 260, 0.6, 0.55);
-      nodes.push(lfo(0.03, 0.3, low.gg.gain, 0.4));
-      addNoise('white', 'highpass', 3000, 0.7, 0.05);
-      every(6000, 16000, () => {
-        const t = now();
+      const low = addNoise('brown', 'lowpass', 260, 0.6, 0.45);
+      addLfo(0.03, 0.25, low.gg.gain, 0.35);
+      addNoise('white', 'highpass', 3000, 0.7, 0.04);
+      stops.push(grainScheduler(7, 18, (t) => {
         const gg = gainNode(0);
         const src = noiseSource('brown');
         const f = filter('lowpass', 180, 0.8);
         src.connect(f); f.connect(gg); gg.connect(g);
         gg.gain.setValueAtTime(0, t);
-        gg.gain.linearRampToValueAtTime(0.85, t + 0.35);
+        gg.gain.linearRampToValueAtTime(0.8, t + 0.35);
         gg.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
         src.start(t); src.stop(t + 3.6);
-      });
+      }));
     } else {
       addNoise('pink', 'lowpass', 1200, 0.6, 0.3);
     }
@@ -372,7 +374,7 @@ const SA = (function () {
     return {
       gain: g,
       stop() {
-        timers.forEach(clearTimeout);
+        stops.forEach((f) => { try { f(); } catch (e) {} });
         nodes.forEach((n) => { try { n.stop && n.stop(now() + 0.05); } catch (e) {} });
         setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 400);
       }
