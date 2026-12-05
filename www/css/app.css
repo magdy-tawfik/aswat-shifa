@@ -528,9 +528,11 @@ body.shot .mandala{animation:none!important}
 
 /* ===== شاشة الشرح المتحرك قبل التمرين ===== */
 .guide{position:fixed;inset:0;z-index:95;background:linear-gradient(180deg,#01312f,#012220);
-  display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+  display:flex;align-items:flex-start;justify-content:center;
+  padding:14px 14px calc(var(--tab-h) + env(safe-area-inset-bottom,0px) + 26px);
+  overflow:auto;-webkit-overflow-scrolling:touch}
 .guide[hidden]{display:none}
-.guide-card{width:100%;max-width:400px;background:rgba(2,44,42,.97);border:1px solid rgba(232,203,143,.26);
+.guide-card{width:100%;max-width:400px;margin:auto 0;background:rgba(2,44,42,.97);border:1px solid rgba(232,203,143,.26);
   border-radius:22px;padding:15px 15px 13px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 .guide-top{display:flex;align-items:center;justify-content:space-between}
 .guide-top h3{margin:0;font-size:16px;color:var(--gold);font-weight:600}
@@ -603,3 +605,9 @@ body[data-screen="breath"] .toast{
 .breath-stage.ready .breath-orb{box-shadow:0 0 58px rgba(232,203,143,.28),inset 0 0 34px rgba(1,49,47,.65)}
 .breath-stage.nudge{animation:nudge .42s ease}
 @keyframes nudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* شاشات قصيرة: الرسمة تصغر شوية عشان زرار «تمام» يفضل فوق الشريط من غير سكرول */
+@media (max-height:800px){
+  .guide-fig{min-height:188px}
+  .guide-rive{width:150px;height:188px}
+}

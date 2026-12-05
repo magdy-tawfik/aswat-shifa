@@ -1342,6 +1342,7 @@
     $('#guide').hidden = true;
     cancelAnimationFrame(guideRAF);
     guideRAF = 0;
+    if (riveInst) { try { riveInst.pause(); } catch (e) {} }
   }
 
   function openGuide(willStart) {
@@ -1359,6 +1360,7 @@
     $('#guide').hidden = false;
     mountGuideRive();
     revealGuideRive();
+    if (riveInst) { try { riveInst.play(); } catch (e) {} }
     setTimeout(() => { if (!$('#guide').hidden) startGuideLoop(p); }, 260);
   }
 
