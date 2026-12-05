@@ -1042,6 +1042,7 @@ const SA = (function () {
     suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime, reverbIR,
     pacerInfo: () => pacerState,
     getDuck: () => (duck ? duck.gain.value : 1),
+    duck: (sec) => duckFor(now() + 0.02, sec || 1.5),
     clipDuration: (url) => loadSample(url).then((b) => (b ? b.duration : 0)).catch(() => 0)
   };
 })();

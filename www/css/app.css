@@ -519,3 +519,9 @@ body.shot .mandala{animation:none!important}
 .streak-dots{display:flex;gap:6px;margin-top:8px}
 .sdot{width:100%;height:6px;border-radius:99px;background:rgba(255,255,255,.09)}
 .sdot.on{background:var(--gold)}
+
+/* اختيار طريقة الإرشاد الصوتي */
+.voice-modes{display:flex;gap:8px;margin-top:8px}
+.vm{flex:1;padding:9px 6px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
+  color:var(--text);font-family:inherit;font-size:12px;cursor:pointer}
+.vm.active{border-color:var(--line-strong);background:rgba(232,203,143,.13);color:var(--gold-3)}

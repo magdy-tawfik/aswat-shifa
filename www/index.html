@@ -307,12 +307,13 @@
       <div class="breath-patterns" id="breathPatterns"></div>
 
       <div class="card-block">
-        <label class="switch-row">
-          <span>إرشاد صوتي بالكلام</span>
-          <input type="checkbox" id="voiceChk" checked>
-          <i class="sw"></i>
-        </label>
-        <p style="font-size:11.5px;color:#9db6ae;margin:6px 0 0;line-height:1.7">الإرشاد الصوتي تسجيل حقيقي بصوت مصري، بيشتغل مع نغمة كل مرحلة واهتزاز خفيف، وفي الخلفية. تقدر تقفله من هنا.</p>
+        <b style="font-size:13px">الإرشاد الصوتي</b>
+        <div class="voice-modes" id="voiceModes">
+          <button class="vm" data-vm="files">ملفات مسجّلة</button>
+          <button class="vm" data-vm="tts">كلام الجهاز</button>
+          <button class="vm" data-vm="off">مقفول</button>
+        </div>
+        <p style="font-size:11.5px;color:#9db6ae;margin:8px 0 0;line-height:1.7">الملفات المسجّلة بصوت مصري هي الأساس. «كلام الجهاز» بيستخدم صوت عربي لو موجود على الموبايل، ولو مش موجود بيكمّل بالنغمات والكتابة.</p>
       </div>
 
       <button class="btn-gold btn-mix" id="breathStart">
@@ -391,7 +392,7 @@
         <div id="savedMixes" class="saved-mixes"></div>
       </div>
 
-      <p class="version">الإصدار 1.8 — يعمل بدون إنترنت</p>
+      <p class="version">الإصدار 1.9 — يعمل بدون إنترنت</p>
     </div>
   </section>
 

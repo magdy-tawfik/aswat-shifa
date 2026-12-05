@@ -206,7 +206,8 @@
     last: 'sawt.last.v1',
     mix: 'sawt.mix.v1',
     mixes: 'sawt.mixes.v1',
-    breath: 'sawt.breath.v1'
+    breath: 'sawt.breath.v1',
+    holds: 'sawt.holds.v1'
   };
   const readJSON = (k, d) => {
     try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; }
@@ -214,7 +215,7 @@
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   const settings = Object.assign(
-    { volume: 0.35, restore: true, motion: true, voice: true },
+    { volume: 0.35, restore: true, motion: true, voice: true, voiceMode: 'files' },
     readJSON(LS.settings, {})
   );
   let favs = readJSON(LS.favs, ['f432', 'srain']);
@@ -300,7 +301,7 @@
     if (body) body.scrollTop = 0;
     if (name === 'mixer') renderMix();
     if (name === 'favorites') renderFavs();
-    if (name === 'breath') { renderBreathPatterns(); renderBreathHistory(); }
+    if (name === 'breath') { renderBreathPatterns(); renderBreathHistory(); renderVoiceModes(); }
   }
   function back() {
     stack.pop();
@@ -956,7 +957,6 @@
     $('#defaultVolLabel').textContent = pct(settings.volume);
     $('#autoplayChk').checked = !!settings.restore;
     $('#motionChk').checked = !!settings.motion;
-    if ($('#voiceChk')) $('#voiceChk').checked = settings.voice !== false;
     document.body.classList.toggle('no-motion', !settings.motion);
   }
 
@@ -1083,6 +1083,53 @@
       navigator.vibrate(kind === 'double' ? [35, 90, 35] : kind === 'strong' ? [70, 120, 70] : 28);
     }
   }
+  /* منع قفل الشاشة أثناء الجلسة */
+  let wakeSentinel = null;
+  function keepAwake(on) {
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.KeepAwake;
+    try {
+      if (P && P.keepAwake) { on ? P.keepAwake() : P.allowSleep(); return; }
+    } catch (e) {}
+    if (navigator.wakeLock) {
+      if (on) {
+        navigator.wakeLock.request('screen').then((s) => { wakeSentinel = s; }).catch(() => {});
+      } else if (wakeSentinel) {
+        try { wakeSentinel.release(); } catch (e) {}
+        wakeSentinel = null;
+      }
+    }
+  }
+
+  function voiceMode() {
+    const m = settings.voiceMode;
+    if (m === 'files' || m === 'tts' || m === 'off') return m;
+    return settings.voice === false ? 'off' : 'files';
+  }
+
+  /* كلام الجهاز كاحتياطي: بلجن TextToSpeech، ولو مش موجود speechSynthesis */
+  function speak(text) {
+    if (!text || voiceMode() !== 'tts') return;
+    if (SA.duck) SA.duck(Math.max(1.2, text.length * 0.09));
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+    try {
+      if (P && P.speak) {
+        P.speak({ text: text, lang: 'ar-EG', rate: 0.95, pitch: 1, volume: 1, category: 'ambient' });
+        return;
+      }
+    } catch (e) {}
+    const ss = window.speechSynthesis;
+    if (ss && window.SpeechSynthesisUtterance) {
+      try {
+        ss.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ar-EG';
+        u.rate = 0.95;
+        ss.speak(u);
+      } catch (e) {}
+    }
+  }
+  const PHASE_SAY = { in: 'شهيق', hold: 'احبس', out: 'زفير', hold2: 'احبس', fin: 'شهيق', fout: 'زفير', deep: 'احبس', peak: 'نفس كامل' };
+
   const PHASE_BUZZ = { in: 'tap', fin: 'tap', out: 'tap', fout: 'tap', hold: 'double', hold2: 'double', deep: 'double', peak: 'strong' };
 
   /* سلسلة الأيام: يوم راحة واحد بين الجلسات ميكسرش السلسلة */
@@ -1131,7 +1178,7 @@
     deep: 'احبس لحد ما تحتاج تتنفس',
     peak: 'نفس كامل، وبعدين احبس 15 ثانية'
   };
-  const breath = { id: 'box', running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holdBest: 0 };
+  const breath = { id: 'box', running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holds: [] };
   let breathHistory = readJSON(LS.breath, []);
 
   function breathPattern() { return BREATH.find((p) => p.id === breath.id) || BREATH[0]; }
@@ -1145,6 +1192,13 @@
       </button>`).join('');
   }
 
+  function renderVoiceModes() {
+    const box = $('#voiceModes');
+    if (!box) return;
+    const m = voiceMode();
+    box.querySelectorAll('[data-vm]').forEach((b) => b.classList.toggle('active', b.dataset.vm === m));
+  }
+
   function renderBreathHistory() {
     renderBreathStreak();
     const box = $('#breathHistory');
@@ -1155,7 +1209,8 @@
     }
     box.innerHTML = breathHistory.slice(0, 5).map((h) => {
       const d = new Date(h.at);
-      return `<div class="saved-mix"><span>${h.name} · ${arNum(h.breaths)} نفس · ${fmt(h.sec)}</span>
+      const holdTxt = (h.holds && h.holds.length) ? ' · حبس ' + h.holds.map((x) => arNum(x) + 'ث').join('/') : '';
+      return `<div class="saved-mix"><span>${h.name} · ${arNum(h.breaths)} نفس · ${fmt(h.sec)}${holdTxt}</span>
         <small style="color:#9db6ae;font-size:10.5px">${arNum(d.getDate())}/${arNum(d.getMonth() + 1)}</small></div>`;
     }).join('');
   }
@@ -1175,12 +1230,12 @@
     breath.counting = !(breathPattern().program && stage === 1);
     const cfg = breathStageSteps(stage);
     const p = breathPattern();
-    const voiceMap = settings.voice === false ? {} : (stage === 1 ? {} : (PATTERN_VOICE[breath.id] || {}));
+    const voiceMap = voiceMode() === 'files' && stage !== 1 ? (PATTERN_VOICE[breath.id] || {}) : {};
     SA.setMasterVolume(settings.volume);
     SA.play('breath', {
       kind: 'pacer', steps: cfg.steps, cycles: cfg.cycles,
       voice: voiceMap, voiceGain: 0.95, startAt: startAt,
-      cue: settings.voice === false ? null : (p.cue || null)
+      cue: voiceMode() === 'files' ? (p.cue || null) : null
     }, 0.9);
     $('#breathDone').hidden = !(p.program && stage === 1);
     if (p.program) {
@@ -1189,7 +1244,7 @@
     } else {
       $('#breathStageLabel').textContent = p.desc;
     }
-    if (p.program && stage === 1 && settings.voice !== false) {
+    if (p.program && stage === 1 && voiceMode() === 'files') {
       SA.play('voice', { kind: 'clip', url: VOICE.hold }, 0.95);
     }
     buzz(stage === 1 ? 'strong' : 'tap');
@@ -1197,6 +1252,7 @@
 
 
   function startBreath() {
+    keepAwake(true);
     breath.running = true;
     breath.breaths = 0;
     breath.round = 1;
@@ -1211,7 +1267,14 @@
     const p = breathPattern();
     const c = SA.getCtx();
     const t0 = (c ? c.currentTime : 0) + 0.12;
-    if (settings.voice === false) { startBreathStage(0); toast('ابدأ التنفس من أنفك بهدوء'); return; }
+    breath.holds = [];
+    if (voiceMode() === 'off') { startBreathStage(0); toast('ابدأ التنفس من أنفك بهدوء'); return; }
+    if (voiceMode() === 'tts') {
+      speak(p.program ? 'تمرين ويم هوف. ثلاثين نفس عميق، وبعدها حبس، وبعدها نفس استرداد. اقعد أو ارقد.' : p.name + '. اقفل عينيك وخد نفس عميق.');
+      startBreathStage(0, t0 + 3.5);
+      $('#breathStageLabel').textContent = p.desc;
+      return;
+    }
     if (p.program) {
       /* المقدمة والتحذير بصوت مسجّل، والإيقاع يبدأ بعدها على نفس الساعة */
       $('#breathPhase').textContent = 'استمع';
@@ -1244,10 +1307,12 @@
     SA.stop('voice');
     SA.stop('voice2');
     /* جملة الرجوع للأنفاس الطبيعية في آخر الجلسة */
-    if (settings.voice !== false) SA.play('voice', { kind: 'clip', url: VOICE.return }, 0.95);
+    if (voiceMode() === 'files') SA.play('voice', { kind: 'clip', url: VOICE.return }, 0.95);
+    else speak('خلي نفسك هادي، وارجع للأنفاس الطبيعية.');
+    keepAwake(false);
     const sec = Math.round((Date.now() - breath.startedAt) / 1000);
     if (save && breath.breaths > 0 && sec > 15) {
-      breathHistory.unshift({ id: breath.id, name: breathPattern().name, breaths: breath.breaths, sec, at: Date.now() });
+      breathHistory.unshift({ id: breath.id, name: breathPattern().name, breaths: breath.breaths, sec, holds: breath.holds.slice(), at: Date.now() });
       breathHistory = breathHistory.slice(0, 40);
       writeJSON(LS.breath, breathHistory);
       renderBreathHistory();
@@ -1277,6 +1342,10 @@
       breath.breaths += cyclesDone - breath.lastCyc;
       breath.lastCyc = cyclesDone;
       $('#breathCount').textContent = arNum(breath.breaths);
+      if (breathPattern().program && breath.stage === 0 && breath.breaths >= 25 && breath.breaths <= 30) {
+        buzz(breath.breaths >= 30 ? 'strong' : 'double');
+        if (breath.breaths === 25) speak('فاضل خمس أنفاس');
+      }
     }
     /* نهاية البرنامج بتتحسب من ساعة الصوت نفسها (مش من جدولة المجدول
        اللي بيحجز لقدام ١٢ ثانية) */
@@ -1327,6 +1396,7 @@
         $('#breathHint').textContent = PHASE_HINT[step.phase] || '';
       }
       buzz(PHASE_BUZZ[step.phase] || 'tap');
+      if (!(breathPattern().program && breath.stage === 0)) speak(PHASE_SAY[step.phase]);
     }
     $('#breathPhase').textContent = PHASE_AR[step.phase] || '';
     if (breathPattern().program && breath.stage === 1) {
@@ -1370,11 +1440,27 @@
     if (!breath.running) toast('ابدأ الجلسة الأول، وبعدها الشاشة هتفضل مقفولة');
   });
   $('#eyesVeil').addEventListener('click', () => { $('#eyesVeil').hidden = true; });
-  $('#breathDone').addEventListener('click', () => startBreathStage(2));
-  $('#voiceChk').addEventListener('change', (e) => {
-    settings.voice = e.target.checked;
+  $('#breathDone').addEventListener('click', () => {
+    const info = SA.pacerInfo();
+    const c = SA.getCtx();
+    if (info && c) {
+      const sec = Math.max(0, Math.round(c.currentTime - info.t0));
+      breath.holds.push(sec);
+      const prev = readJSON(LS.holds, []);
+      prev.unshift({ at: Date.now(), holds: breath.holds.slice() });
+      writeJSON(LS.holds, prev.slice(0, 20));
+    }
+    startBreathStage(2);
+  });
+  $('#voiceModes').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vm]');
+    if (!b) return;
+    settings.voiceMode = b.dataset.vm;
     writeJSON(LS.settings, settings);
-    if (settings.voice) SA.play('voice', { kind: 'clip', url: VOICE.relax }, 0.95);
+    renderVoiceModes();
+    if (settings.voiceMode === 'files') SA.play('voice', { kind: 'clip', url: VOICE.relax }, 0.95);
+    else if (settings.voiceMode === 'tts') speak('الإرشاد الصوتي بكلام الجهاز شغال');
+    else if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (err) {} }
   });
   el.sheetBody.addEventListener('click', (e) => {
     if (!e.target.closest('[data-breathstart]')) return;
