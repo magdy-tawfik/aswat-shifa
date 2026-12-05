@@ -35,17 +35,51 @@
     id: 'f' + hz, kind: 'tone', hz, name, desc: sub || desc, tabs: ['healing'], label: hz + ' Hz', fullDesc: desc
   }));
 
-  /* النبضات الثنائية */
-  [
-    ['delta', 2, 'دلتا', '0.5–4 هرتز', 'يُستخدم تقليديًا في محتوى النوم العميق'],
-    ['theta', 6, 'ثيتا', '4–8 هرتز', 'يُستخدم تقليديًا في محتوى التأمل'],
-    ['alpha', 10, 'ألفا', '8–13 هرتز', 'يُستخدم تقليديًا في محتوى الاسترخاء'],
-    ['beta', 18, 'بيتا', '13–30 هرتز', 'يُستخدم تقليديًا في محتوى التركيز'],
-    ['gamma', 40, 'جاما', '30–50 هرتز', 'يُستخدم تقليديًا في محتوى الانتباه']
-  ].forEach(([id, beat, name, range, desc]) => push({
-    id: 'b' + id, kind: 'binaural', hz: 200, beat, name: 'نبضات ' + name, desc, tabs: ['other'],
-    label: beat + ' Hz نبض', stereo: true, fullDesc: range
-  }));
+  /* نطاقات المخ (دلتا/ثيتا/ألفا/بيتا/جاما)
+     لكل نطاق نسختين: نبضات ثنائية الأذن (لازم سماعة ستيريو) ونبضات
+     إيقاعية (isochronic) بتتسمع على أي سماعة. النغمة الحاملة ٢٠٠/٢٤٠ هرتز،
+     وتردد النبض متوزع بالتساوي حوالين الحامل. */
+  const BANDS = [
+    ['delta', 2, 'دلتا', '0.5–4 هرتز', 'يُقال للنوم العميق'],
+    ['theta', 6, 'ثيتا', '4–8 هرتز', 'يُقال للتأمل'],
+    ['alpha', 10, 'ألفا', '8–13 هرتز', 'يُقال للاسترخاء'],
+    ['beta', 16, 'بيتا', '13–30 هرتز', 'يُقال للتركيز'],
+    ['gamma', 40, 'جاما', '30–50 هرتز', 'يُقال للانتباه']
+  ];
+  BANDS.forEach(([id, beat, name, range, desc]) => {
+    push({
+      id: 'b' + id, kind: 'binaural', hz: beat, beat, carrier: 200, unit: 'نبض',
+      name: name + ' ثنائية', desc, tabs: ['bands', 'other'],
+      label: beat + ' نبض/ثانية', stereo: true,
+      fullDesc: 'نبضات ثنائية الأذن ' + range + ' · تحتاج سماعة ستيريو'
+    });
+    push({
+      id: 'i' + id, kind: 'isochronic', hz: beat, beat, carrier: 240, unit: 'نبض',
+      name: name + ' إيقاعية', desc, tabs: ['bands', 'other'],
+      label: beat + ' نبض/ثانية',
+      fullDesc: 'نبضات إيقاعية ' + range + ' · تشتغل على أي سماعة'
+    });
+  });
+
+  /* تدرّج بطيء من نطاق لنطاق (فكرة تسلسلات Gnaural وSBaGen) */
+  push({
+    id: 'balpha2theta', kind: 'binaural', hz: 10, beat: 10, carrier: 200, unit: 'نبض',
+    beatTo: 6, beatSec: 900, name: 'تدرّج ألفا إلى ثيتا',
+    desc: 'ينزل من ١٠ لـ٦ في ١٥ دقيقة',
+    tabs: ['bands'], label: '10 ← 6 نبض', stereo: true, fullDesc: 'ثنائية الأذن · تدرّج'
+  });
+  push({
+    id: 'btheta2delta', kind: 'binaural', hz: 6, beat: 6, carrier: 200, unit: 'نبض',
+    beatTo: 2, beatSec: 900, name: 'تدرّج ثيتا إلى دلتا',
+    desc: 'ينزل من ٦ لـ٢ في ١٥ دقيقة',
+    tabs: ['bands', 'sleep'], label: '6 ← 2 نبض', stereo: true, fullDesc: 'ثنائية الأذن · تدرّج'
+  });
+  push({
+    id: 'ialpha2theta', kind: 'isochronic', hz: 10, beat: 10, carrier: 240, unit: 'نبض',
+    rateTo: 6, beatSec: 900, name: 'تدرّج إيقاعي ألفا إلى ثيتا',
+    desc: 'ينزل من ١٠ لـ٦ في ١٥ دقيقة',
+    tabs: ['bands'], label: '10 ← 6 نبض', fullDesc: 'نبضات إيقاعية · تدرّج'
+  });
 
   /* الضوضاء الملونة */
   [
@@ -80,7 +114,9 @@
     { id: 'ses3', name: 'ليلة ممطرة', desc: 'ضوضاء بنية + مطر + نار', layers: [['nbrown', 0.45], ['srain', 0.5], ['sfire', 0.3]], tabs: ['sessions', 'sleep'] },
     { id: 'ses4', name: 'تركيز وصفاء', desc: '528 هرتز + ضوضاء وردية', layers: [['f528', 0.5], ['npink', 0.35]], tabs: ['sessions'] },
     { id: 'ses5', name: 'تأمل وسكينة', desc: '963 هرتز + وعاء تبتي', layers: [['f963', 0.45], ['sbowl', 0.4]], tabs: ['sessions'] },
-    { id: 'ses6', name: 'نوم عميق', desc: 'ضوضاء بنية + أمواج', layers: [['nbrown', 0.5], ['socean', 0.45]], tabs: ['sessions', 'sleep'] }
+    { id: 'ses6', name: 'نوم عميق', desc: 'ضوضاء بنية + أمواج', layers: [['nbrown', 0.5], ['socean', 0.45]], tabs: ['sessions', 'sleep'] },
+    { id: 'ses7', name: 'ثيتا ومطر', desc: 'ثيتا إيقاعية + مطر هادئ', layers: [['itheta', 0.55], ['srain', 0.5]], tabs: ['sessions', 'bands'] },
+    { id: 'ses8', name: 'ألفا ونار', desc: 'ألفا ثنائية + موقد نار', layers: [['balpha', 0.5], ['sfire', 0.35]], tabs: ['sessions', 'bands'] }
   ];
   SESSIONS.forEach((s) => push({ id: s.id, kind: 'session', name: s.name, desc: s.desc, tabs: s.tabs, layers: s.layers, label: 'جلسة' }));
 
@@ -222,7 +258,7 @@
   function freqCardHTML(s, idx) {
     const playing = player.id === s.id && player.playing;
     const isFav = favs.indexOf(s.id) >= 0;
-    const hz = s.hz ? `<span class="fc-hz">${arNum(s.hz)} <small>Hz</small></span>` : `<span class="fc-hz">${s.name}</span>`;
+    const hz = s.hz ? `<span class="fc-hz">${arNum(s.hz)} <small>${s.unit || 'Hz'}</small></span>` : `<span class="fc-hz">${s.name}</span>`;
     return `<div class="freq-card${playing ? ' playing' : ''}" data-id="${s.id}">
       ${mandala(idx + (s.hz || 7), s.kind === 'nature' ? '#a8d9c8' : '#e8cb8f')}
       <div class="fc-txt">
@@ -312,7 +348,10 @@
   };
 
   function soundFor(s) {
-    const base = { kind: s.kind, id: s.id, hz: s.hz, beat: s.beat, noise: s.noise };
+    const base = {
+      kind: s.kind, id: s.id, hz: s.hz, beat: s.beat, noise: s.noise,
+      carrier: s.carrier, depth: s.depth, beatTo: s.beatTo, beatSec: s.beatSec, rateTo: s.rateTo
+    };
     if (s.kind === 'tone') base.wave = player.wave;
     return base;
   }
@@ -374,6 +413,7 @@
     MediaSessionBridge.start(s.name, s.hz ? s.hz + ' Hz' : (s.desc || ''));
     updateOrb();
     if (s.stereo) toast('استخدم سماعة ستيريو للنبضات الثنائية');
+    else if (s.kind === 'isochronic') toast('النغمات الإيقاعية تشتغل على أي سماعة');
   }
 
   function pause() {
@@ -410,6 +450,8 @@
   function updatePlayerUI() {
     const s = byId(player.id) || byId('f432');
     $('#pHz').textContent = s.hz ? arNum(s.hz) : arNum(s.beat || '—');
+    const unitEl = $('#pHz').nextElementSibling;
+    if (unitEl) unitEl.textContent = s.unit || 'Hz';
     $('#pName').textContent = s.hz ? s.name : s.name;
     $('#tTotal').textContent = player.duration ? fmt(player.duration) : '∞';
     $('#sessionLabel').textContent = player.duration ? arNum(player.duration / 60) + ' دقائق' : 'بدون حد';

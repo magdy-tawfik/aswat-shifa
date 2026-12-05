@@ -247,28 +247,107 @@ const SA = (function () {
     };
   }
 
+  /* نبضات ثنائية الأذن: نغمتان بينهم فرق ثابت، واحدة على الأذن اليمين
+     وواحدة على الشمال. الفرق بينهم هو تردد النبض اللي بيتولد في المخ.
+     النغمتان متوزعين بالتساوي حوالين التردد الحامل (carrier)، زي ما بتعمل
+     أدوات SBaGen وGnaural، عشان النغمة المسموعة تفضل هي الحامل نفسها.
+     الفصل بين القناتين مضمون بمدخلين منفصلين في الـChannelMerger. */
   function makeBinaural(sound, out) {
-    const base = sound.hz || 200;
+    const carrier = sound.carrier || sound.hz || 200;
     const beat = sound.beat || 10;
+    const half = beat / 2;
     const merger = ctx.createChannelMerger(2);
     const g = gainNode(1);
     merger.connect(g); g.connect(out);
-    const mk = (freq, pan) => {
+    const mk = (freq, channel) => {
       const o = ctx.createOscillator();
       o.type = 'sine';
-      o.frequency.value = freq;
-      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (p) { p.pan.value = pan; o.connect(p); p.connect(merger); }
-      else o.connect(merger);
+      o.frequency.setValueAtTime(freq, now());
+      const ng = gainNode(0.5);
+      o.connect(ng);
+      ng.connect(merger, 0, channel);
       o.start();
-      return o;
+      return { o, ng };
     };
-    const left = mk(base, -1);
-    const right = mk(base + beat, 1);
+    const left = mk(carrier - half, 0);
+    const right = mk(carrier + half, 1);
+    /* تدرّج اختياري في تردد النبض (زي تسلسلات Gnaural وSBaGen) */
+    if (sound.beatTo) {
+      const secs = sound.beatSec || 900;
+      const t0 = now() + 0.3;
+      const to = sound.beatTo;
+      try {
+        left.o.frequency.setValueAtTime(carrier - half, t0);
+        right.o.frequency.setValueAtTime(carrier + half, t0);
+        left.o.frequency.linearRampToValueAtTime(carrier - to / 2, t0 + secs);
+        right.o.frequency.linearRampToValueAtTime(carrier + to / 2, t0 + secs);
+      } catch (e) {}
+    }
     return {
       gain: g,
       stop() {
-        try { left.stop(now() + 0.05); right.stop(now() + 0.05); } catch (e) {}
+        try { left.o.stop(now() + 0.05); right.o.stop(now() + 0.05); } catch (e) {}
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+      }
+    };
+  }
+
+  /* منحنى بيفتح ويقفل النغمة بنعومة (مش قطع مربع) عشان مايبقاش فيه نقر */
+  const PULSE_CURVES = {};
+  function pulseCurve(k) {
+    if (PULSE_CURVES[k]) return PULSE_CURVES[k];
+    const N = 2048;
+    const c = new Float32Array(N);
+    const t = Math.tanh(k);
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1)) * 2 - 1;
+      c[i] = Math.tanh(k * x) / t;
+    }
+    PULSE_CURVES[k] = c;
+    return c;
+  }
+
+  /* نبضات إيقاعية (isochronic): نغمة واحدة بتفتح وتقفل بمعدل ثابت،
+     فبتتسمع على أي سماعة مش لازم ستيريو. القطع نفسه بيحصل جوه الرسم
+     الصوتي بـLFO + Waveshaper، مش بمؤقت JS، فالنبض بيفضل منتظم
+     والشاشة مقفولة. */
+  function makeIsochronic(sound, out) {
+    const carrier = sound.carrier || sound.hz || 240;
+    const rate = sound.beat || sound.rate || 10;
+    const depth = Math.min(0.95, Math.max(0.2, sound.depth == null ? 0.85 : sound.depth));
+    const g = gainNode(1);
+    g.connect(out);
+
+    const osc = ctx.createOscillator();
+    osc.type = sound.wave || 'sine';
+    osc.frequency.setValueAtTime(carrier, now());
+
+    const pulse = gainNode(1 - depth / 2);
+    const soft = filter('lowpass', Math.min(7000, carrier * 8), 0.7);
+    osc.connect(pulse); pulse.connect(soft); soft.connect(g);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(rate, now());
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = pulseCurve(3.2);
+    const depthGain = gainNode(depth / 2);
+    lfo.connect(shaper); shaper.connect(depthGain); depthGain.connect(pulse.gain);
+
+    if (sound.rateTo) {
+      const secs = sound.beatSec || 900;
+      const t0 = now() + 0.3;
+      try {
+        lfo.frequency.setValueAtTime(rate, t0);
+        lfo.frequency.linearRampToValueAtTime(sound.rateTo, t0 + secs);
+      } catch (e) {}
+    }
+
+    osc.start(); lfo.start();
+    return {
+      gain: g,
+      stop() {
+        try { osc.stop(now() + 0.05); lfo.stop(now() + 0.05); } catch (e) {}
         setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
       }
     };
@@ -472,6 +551,7 @@ const SA = (function () {
     switch (sound.kind) {
       case 'tone': return makeTone(sound, out);
       case 'binaural': return makeBinaural(sound, out);
+      case 'isochronic': return makeIsochronic(sound, out);
       case 'noise': return makeNoise(sound, out);
       case 'nature': return makeNature(sound.id, out);
       default: return makeTone(sound, out);

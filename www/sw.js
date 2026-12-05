@@ -1,4 +1,4 @@
-const CACHE = 'sawt-as-safa-v1';
+const CACHE = 'sawt-as-safa-v3';
 const ASSETS = [
   './', './index.html', './css/app.css', './css/fonts.css',
   './js/audio.js', './js/app.js', './manifest.webmanifest',
