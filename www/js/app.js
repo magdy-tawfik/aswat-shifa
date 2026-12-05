@@ -143,7 +143,7 @@
     const m = Math.floor(sec / 60), s = sec % 60;
     return arNum(String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'));
   }
-  function pct(v) { return Math.round(v * 100) + '%'; }
+  function pct(v) { return '\u2066' + Math.round(v * 100) + '%\u2069'; }
 
   /* زخرفة دائرية (ماندالا) لكل بطاقة */
   function mandala(seed, hue) {
@@ -800,19 +800,49 @@
     cctx.clearRect(0, 0, w, h);
     const an = SA.getAnalyser();
     if (!an) { requestAnimationFrame(draw); return; }
+    const cx = w / 2, cy = h / 2;
+    const min = Math.min(w, h);
+    const baseR = min * 0.30;
+
+    /* نبض هادئ مع شدة الصوت */
+    const td = new Float32Array(an.fftSize);
+    an.getFloatTimeDomainData(td);
+    let sum = 0;
+    for (let i = 0; i < td.length; i++) sum += td[i] * td[i];
+    const rms = Math.sqrt(sum / td.length);
+    const pulse = Math.min(1, rms * 5);
+
+    /* حلقة ذهبية رقيقة */
+    cctx.beginPath();
+    cctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    cctx.strokeStyle = 'rgba(232,203,143,' + (0.28 + pulse * 0.45) + ')';
+    cctx.lineWidth = Math.max(1.2, min / 240);
+    cctx.stroke();
+
+    /* هالة ناعمة */
+    const halo = cctx.createRadialGradient(cx, cy, baseR * 0.6, cx, cy, baseR * 1.12);
+    halo.addColorStop(0, 'rgba(232,203,143,0)');
+    halo.addColorStop(0.75, 'rgba(232,203,143,' + (0.05 + pulse * 0.14) + ')');
+    halo.addColorStop(1, 'rgba(232,203,143,0)');
+    cctx.fillStyle = halo;
+    cctx.beginPath();
+    cctx.arc(cx, cy, baseR * 1.12, 0, Math.PI * 2);
+    cctx.fill();
+
     const data = new Uint8Array(an.frequencyBinCount);
     an.getByteFrequencyData(data);
-    const cx = w / 2, cy = h / 2;
-    const baseR = Math.min(w, h) * 0.31;
     const bars = 64;
     for (let i = 0; i < bars; i++) {
-      const v = data[Math.floor((i / bars) * (data.length * 0.55))] / 255;
-      const len = 8 + v * Math.min(w, h) * 0.11;
+      const v = data[Math.floor((i / bars) * (data.length * 0.42))] / 255;
+      const vv = Math.max(v, pulse * 0.32);
+      const len = 3 + vv * min * 0.115;
       const a = (Math.PI * 2 * i) / bars - Math.PI / 2;
-      const x1 = cx + Math.cos(a) * baseR, y1 = cy + Math.sin(a) * baseR;
-      const x2 = cx + Math.cos(a) * (baseR + len), y2 = cy + Math.sin(a) * (baseR + len);
-      cctx.strokeStyle = 'rgba(232,203,143,' + (0.25 + v * 0.6) + ')';
-      cctx.lineWidth = Math.max(1.2, w / 260);
+      const x1 = cx + Math.cos(a) * (baseR + min * 0.035);
+      const y1 = cy + Math.sin(a) * (baseR + min * 0.035);
+      const x2 = cx + Math.cos(a) * (baseR + min * 0.035 + len);
+      const y2 = cy + Math.sin(a) * (baseR + min * 0.035 + len);
+      cctx.strokeStyle = 'rgba(232,203,143,' + (0.22 + v * 0.62) + ')';
+      cctx.lineWidth = Math.max(1.4, min / 190);
       cctx.beginPath();
       cctx.moveTo(x1, y1);
       cctx.lineTo(x2, y2);
@@ -842,6 +872,11 @@
     /* hash routing مفيد للاختبار والروابط */
     const h = (location.hash || '').replace('#', '');
     if (h && $('#screen-' + h)) nav(h);
+  }
+
+  /* خطاف اختبار محلي فقط (يُفعّل مع ?shot) */
+  if (location.search.indexOf('shot') >= 0) {
+    window.__dbg = { player, getMix: () => mix, getFavs: () => favs, settings, SA };
   }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
