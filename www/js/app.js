@@ -61,6 +61,30 @@
     });
   });
 
+  /* رنين شومان: التردد الأساسي ٧.٨٣ هرتز وتوابعه المتعارف عليها */
+  const SCHUMANN = [
+    [7.83, 'الأساسي'],
+    [14.3, 'التابع الأول'],
+    [20.8, 'التابع الثاني'],
+    [27.3, 'التابع الثالث'],
+    [33.8, 'التابع الرابع']
+  ];
+  SCHUMANN.forEach(([hz, ord]) => {
+    const key = String(hz).replace('.', '_');
+    push({
+      id: 'bsch' + key, kind: 'binaural', hz, beat: hz, carrier: 200, unit: 'نبض',
+      name: 'شومان ' + hz + ' ثنائية', desc: 'رنين الأرض',
+      tabs: ['bands', 'other'], label: hz + ' نبض/ثانية', stereo: true,
+      fullDesc: 'رنين شومان ' + ord + ' · ثنائي الأذن · يحتاج سماعة ستيريو'
+    });
+    push({
+      id: 'isch' + key, kind: 'isochronic', hz, beat: hz, carrier: 240, unit: 'نبض',
+      name: 'شومان ' + hz + ' إيقاعية', desc: 'رنين الأرض',
+      tabs: ['bands', 'other'], label: hz + ' نبض/ثانية',
+      fullDesc: 'رنين شومان ' + ord + ' · نبضات إيقاعية · تشتغل على أي سماعة'
+    });
+  });
+
   /* تدرّج بطيء من نطاق لنطاق (فكرة تسلسلات Gnaural وSBaGen) */
   push({
     id: 'balpha2theta', kind: 'binaural', hz: 10, beat: 10, carrier: 200, unit: 'نبض',
