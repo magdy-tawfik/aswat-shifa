@@ -205,6 +205,82 @@ const SA = (function () {
     return function stop() { alive = false; clearInterval(id); };
   }
 
+  /* ============================================================
+     أنواع الأصوات
+     كل نوع يرجّع { gain, stop }
+     ============================================================ */
+
+  function makeTone(sound, out) {
+    const osc = ctx.createOscillator();
+    osc.type = sound.wave || 'sine';
+    osc.frequency.value = sound.hz;
+    const g = gainNode(1);
+    osc.connect(g); g.connect(out);
+    osc.start();
+    /* طبقة خفيفة جدًا من التوافقي لجعل النغمة أدفأ */
+    let harm = null;
+    if (!sound.pure) {
+      harm = ctx.createOscillator();
+      harm.type = 'sine';
+      harm.frequency.value = sound.hz * 2;
+      const hg = gainNode(0.045);
+      harm.connect(hg); hg.connect(out);
+      harm.start();
+    }
+    return {
+      gain: g,
+      stop() {
+        try { osc.stop(now() + 0.05); } catch (e) {}
+        if (harm) { try { harm.stop(now() + 0.05); } catch (e) {} }
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+      }
+    };
+  }
+
+  function makeBinaural(sound, out) {
+    const base = sound.hz || 200;
+    const beat = sound.beat || 10;
+    const merger = ctx.createChannelMerger(2);
+    const g = gainNode(1);
+    merger.connect(g); g.connect(out);
+    const mk = (freq, pan) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (p) { p.pan.value = pan; o.connect(p); p.connect(merger); }
+      else o.connect(merger);
+      o.start();
+      return o;
+    };
+    const left = mk(base, -1);
+    const right = mk(base + beat, 1);
+    return {
+      gain: g,
+      stop() {
+        try { left.stop(now() + 0.05); right.stop(now() + 0.05); } catch (e) {}
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+      }
+    };
+  }
+
+  function makeNoise(sound, out) {
+    const src = noiseSource(sound.noise || 'white');
+    const g = gainNode(1);
+    let node = src;
+    if (sound.lowpass) { const f = filter('lowpass', sound.lowpass); node.connect(f); node = f; }
+    if (sound.highpass) { const f = filter('highpass', sound.highpass); node.connect(f); node = f; }
+    node.connect(g); g.connect(out);
+    src.start();
+    return {
+      gain: g,
+      stop() {
+        try { src.stop(now() + 0.05); } catch (e) {}
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+      }
+    };
+  }
+
   /* ---------- أصوات الطبيعة (توليد إجرائي + منظر حي) ---------- */
   function makeNature(kind, out) {
     const stops = [];
