@@ -37,6 +37,15 @@ jobs:
             sdkmanager "platforms;android-35" "build-tools;35.0.0"
           fi
 
+      - name: كاش Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: تثبيت الحزم
         run: npm ci
 
@@ -47,7 +56,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace || (echo "إعادة محاولة البناء بعد فشل تنزيل تبعية" && sleep 15 && ./gradlew assembleDebug --no-daemon --stacktrace)
 
       - name: معلومات الملف
         run: |
