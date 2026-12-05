@@ -5,6 +5,7 @@
 const SA = (function () {
   let ctx = null;
   let master = null;
+  let timerGain = null;
   let analyser = null;
   let masterVol = 0.35;
   const layers = new Map();
@@ -16,10 +17,15 @@ const SA = (function () {
     ctx = new AC({ latencyHint: 'interactive' });
     master = ctx.createGain();
     master.gain.value = 0;
+    /* عقدة منفصلة لمؤقت النوم/مدة الجلسة: عشان خفض الصوت المجدول
+       ما يلغيش fade-in اللي على الماستر */
+    timerGain = ctx.createGain();
+    timerGain.gain.value = 1;
     analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.8;
-    master.connect(analyser);
+    master.connect(timerGain);
+    timerGain.connect(analyser);
     analyser.connect(ctx.destination);
     return ctx;
   }
@@ -44,12 +50,12 @@ const SA = (function () {
   /* جدولة خفض تدريجي للصوت ينتهي عند وقت محدد (بالثواني) على ساعة AudioContext.
      الجدولة بتحصل في محرك الصوت نفسه، فبتنفذ حتى لو الشاشة مقفولة والـJS اتبطأ. */
   function fadeOutIn(seconds) {
-    if (!master) return;
+    if (!timerGain) return;
     const t = now();
-    const g = master.gain;
+    const g = timerGain.gain;
     const secs = Math.max(0.5, seconds);
     g.cancelScheduledValues(t);
-    g.setValueAtTime(Math.max(g.value, 0.0001), t);
+    g.setValueAtTime(1, t);
     g.linearRampToValueAtTime(0.0001, t + secs);
   }
 
@@ -57,6 +63,10 @@ const SA = (function () {
   function resetMaster() {
     if (!master) return;
     const t = now();
+    if (timerGain) {
+      timerGain.gain.cancelScheduledValues(t);
+      timerGain.gain.setValueAtTime(1, t);
+    }
     master.gain.cancelScheduledValues(t);
     master.gain.setValueAtTime(Math.max(masterVol, 0.0001), t);
   }
