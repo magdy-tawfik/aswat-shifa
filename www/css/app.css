@@ -460,7 +460,7 @@ body{
   z-index:60;padding:11px 20px;border-radius:999px;font-size:12.5px;
   background:rgba(4,58,54,.96);color:var(--gold-3);border:1px solid var(--line-strong);
   box-shadow:0 12px 30px rgba(0,0,0,.5);
-  opacity:0;transition:opacity .25s,transform .25s;white-space:nowrap;max-width:88vw;
+  opacity:0;transition:opacity .25s,transform .25s;white-space:nowrap;max-width:88vw;pointer-events:none;
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
@@ -579,8 +579,14 @@ body.sheet-open .toast.show{transform:translateX(-50%) translateY(0)}
 #screen-breath .scroll-body{padding-bottom:calc(var(--tab-h) + 200px + env(safe-area-inset-bottom,0px))}
 body.toast-on #screen-breath .scroll-body{padding-bottom:calc(var(--tab-h) + 280px + env(safe-area-inset-bottom,0px))}
 
-/* التوست فوق شريط البدء الثابت في شاشة التنفس */
-body[data-screen="breath"] .toast{bottom:calc(var(--tab-h) + 112px + env(safe-area-inset-bottom,0px))}
+/* في شاشة التنفس التوست بيدخل جوه شريط البدء الثابت (مكان سطر النمط) فمش بيغطي أي حاجة قابلة للضغط */
+body[data-screen="breath"].toast-on .breath-cta{padding-top:38px}
+body[data-screen="breath"] .toast{
+  bottom:calc(var(--tab-h) + 62px + env(safe-area-inset-bottom,0px));
+  padding:5px 14px;font-size:11.5px;border-radius:10px;box-shadow:none;
+  background:rgba(4,58,54,.98);border-color:rgba(232,203,143,.35);
+  max-width:calc(100vw - 40px);white-space:normal;text-align:center
+}
 
 /* الدايرة نفسها زرار البدء */
 .breath-stage{cursor:pointer}
