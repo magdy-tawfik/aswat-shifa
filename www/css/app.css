@@ -565,3 +565,28 @@ body.toast-on .scroll-body{padding-bottom:calc(var(--tab-h) + 96px)}
 body.sheet-open .toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 14px);
   transform:translateX(-50%) translateY(-8px)}
 body.sheet-open .toast.show{transform:translateX(-50%) translateY(0)}
+
+/* ===== شريط البدء الثابت في شاشة التنفس ===== */
+.breath-cta{position:fixed;left:0;right:0;z-index:40;
+  bottom:calc(var(--tab-h) + env(safe-area-inset-bottom,0px));
+  padding:9px 16px 10px;
+  background:rgba(1,45,43,.97);
+  backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);
+  display:flex;flex-direction:column;gap:6px}
+.breath-cta .btn-mix,.breath-cta .btn-ghost,.breath-cta .btn-outline{margin:0;width:100%}
+.cta-label{font-size:11px;color:var(--gold-2);text-align:center;opacity:.92;letter-spacing:.2px}
+#screen-breath .scroll-body{padding-bottom:calc(var(--tab-h) + 200px + env(safe-area-inset-bottom,0px))}
+body.toast-on #screen-breath .scroll-body{padding-bottom:calc(var(--tab-h) + 280px + env(safe-area-inset-bottom,0px))}
+
+/* التوست فوق شريط البدء الثابت في شاشة التنفس */
+body[data-screen="breath"] .toast{bottom:calc(var(--tab-h) + 112px + env(safe-area-inset-bottom,0px))}
+
+/* الدايرة نفسها زرار البدء */
+.breath-stage{cursor:pointer}
+.breath-stage.disabled{cursor:default}
+.breath-stage:active .breath-orb{filter:brightness(1.12)}
+.breath-stage.disabled .breath-orb{opacity:.62;filter:grayscale(.15)}
+.breath-stage.ready .breath-orb{box-shadow:0 0 58px rgba(232,203,143,.28),inset 0 0 34px rgba(1,49,47,.65)}
+.breath-stage.nudge{animation:nudge .42s ease}
+@keyframes nudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}

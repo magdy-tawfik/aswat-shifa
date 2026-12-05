@@ -208,7 +208,8 @@
     mixes: 'sawt.mixes.v1',
     breath: 'sawt.breath.v1',
     holds: 'sawt.holds.v1',
-    rest: 'sawt.rest.v1'
+    rest: 'sawt.rest.v1',
+    pick: 'sawt.breathpick.v1'
   };
   const readJSON = (k, d) => {
     try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; }
@@ -294,6 +295,7 @@
     const target = $('#screen-' + name);
     if (!target) return;
     el.screens.forEach((s) => s.classList.toggle('active', s === target));
+    document.body.dataset.screen = name;
     el.tabs.forEach((t) => t.classList.toggle('active', t.dataset.nav === name));
     if (opts.push !== false) {
       if (stack[stack.length - 1] !== name) stack.push(name);
@@ -1188,19 +1190,38 @@
     deep: 'احبس لحد ما تحتاج تتنفس',
     peak: 'نفس كامل، وبعدين احبس 15 ثانية'
   };
-  const breath = { id: 'box', running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holds: [] };
+  const breath = { id: 'box', chosen: false, running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holds: [] };
   let breathHistory = readJSON(LS.breath, []);
+  const savedPick = readJSON(LS.pick, null);
+  if (savedPick && BREATH.some((x) => x.id === savedPick)) { breath.id = savedPick; breath.chosen = true; }
   let restDays = readJSON(LS.rest, []);
 
   function breathPattern() { return BREATH.find((p) => p.id === breath.id) || BREATH[0]; }
+
+  function updateOrbState() {
+    const stage = $('.breath-stage');
+    const phase = $('#breathPhase');
+    const sec = $('#breathSec');
+    if (!stage || !phase || !sec || breath.running) return;
+    const ok = !!breath.chosen;
+    stage.classList.toggle('disabled', !ok);
+    stage.classList.toggle('ready', ok);
+    phase.textContent = ok ? 'ابدأ' : 'جاهز';
+    sec.textContent = ok ? breathPattern().name + ' — دوس هنا' : 'اختار نمط الأول من تحت';
+  }
 
   function renderBreathPatterns() {
     const box = $('#breathPatterns');
     if (!box) return;
     box.innerHTML = BREATH.map((p) =>
-      `<button class="bp${p.id === breath.id ? ' active' : ''}" data-bp="${p.id}">
+      `<button class="bp${breath.chosen && p.id === breath.id ? ' active' : ''}" data-bp="${p.id}">
         <b>${p.name}</b><small>${p.desc}</small>
       </button>`).join('');
+    const lbl = $('#breathCtaLabel');
+    if (lbl) lbl.textContent = breath.chosen ? 'النمط المختار: ' + breathPattern().name : 'اختار نمط من تحت الأول';
+    updateOrbState();
+    const cta = $('#breathCta');
+    if (cta) cta.classList.toggle('running', !!breath.running);
   }
 
   function renderVoiceModes() {
@@ -1402,6 +1423,7 @@
     breath.startedAt = Date.now();
     $('#breathStart').hidden = true;
     $('#breathStop').hidden = false;
+    $('#breathCta').classList.add('running');
     $('#breathCount').textContent = arNum(0);
     $('#breathTime').textContent = fmt(0);
     $('#breathHint').textContent = '';
@@ -1474,8 +1496,10 @@
     $('#breathStart').hidden = false;
     $('#breathStop').hidden = true;
     $('#breathDone').hidden = true;
+    $('#breathCta').classList.remove('running');
     $('#breathPhase').textContent = 'جاهز';
     $('#breathSec').textContent = 'اختار نمط واضغط ابدأ';
+    updateOrbState();
     $('#breathHint').textContent = '';
     $('#breathStageLabel').textContent = '';
     $('#breathOrb').style.transform = 'scale(0.6)';
@@ -1567,8 +1591,25 @@
     if (!b) return;
     if (breath.running) stopBreath(true);
     breath.id = b.dataset.bp;
+    breath.chosen = true;
+    writeJSON(LS.pick, breath.id);
     renderBreathPatterns();
+    toast('النمط: ' + breathPattern().name);
   });
+
+  const breathStageEl = $('.breath-stage');
+  if (breathStageEl) {
+    breathStageEl.addEventListener('click', () => {
+      if (breath.running) return;
+      if (!breath.chosen) {
+        toast('اختار نمط الأول');
+        breathStageEl.classList.add('nudge');
+        setTimeout(() => breathStageEl.classList.remove('nudge'), 420);
+        return;
+      }
+      $('#breathStart').click();
+    });
+  }
 
   $('#breathStart').addEventListener('click', () => {
     const p = breathPattern();
