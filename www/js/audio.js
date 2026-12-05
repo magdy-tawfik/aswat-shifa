@@ -546,12 +546,274 @@ const SA = (function () {
     };
   }
 
+  /* ---------- ريفيرب مولّد (من ضوضاء بتخفت، من غير أي ملف) ---------- */
+  const irCache = {};
+  function reverbIR(secs) {
+    init();
+    const key = 'ir' + secs;
+    if (irCache[key]) return irCache[key];
+    const sr = ctx.sampleRate;
+    const len = Math.max(1, Math.floor(sr * secs));
+    const buf = ctx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.pow(1 - t, 2.6);
+        const n = Math.random() * 2 - 1;
+        lp += 0.35 * (n - lp);
+        d[i] = lp * env;
+      }
+    }
+    irCache[key] = buf;
+    return buf;
+  }
+
+  /* ---------- نظرية موسيقية عبر tonal (MIT) ----------
+     السلالم والمقامات وتحويل النوتة لتردد كلها من tonal، مش أرقام يدوية. */
+  const PENTA_FALLBACK = [0, 2, 4, 7, 9];
+  function tonal() { return (typeof window !== 'undefined' && window.Tonal) || null; }
+
+  function scaleSteps(scaleName) {
+    const T = tonal();
+    if (T && T.Scale && T.Interval) {
+      try {
+        const sc = T.Scale.get(scaleName);
+        if (sc && sc.intervals && sc.intervals.length) {
+          const out = sc.intervals.map((iv) => T.Interval.semitones(iv));
+          if (out.every((x) => typeof x === 'number')) return out;
+        }
+      } catch (e) {}
+    }
+    return PENTA_FALLBACK;
+  }
+
+  function rootMidi(root) {
+    const T = tonal();
+    if (T && T.Note && T.Note.midi) {
+      try { const m = T.Note.midi(root); if (typeof m === 'number') return m; } catch (e) {}
+    }
+    return 50; /* D3 */
+  }
+
+  function midiFreq(m) {
+    const T = tonal();
+    if (T && T.Note && T.Note.fromMidi && T.Note.freq) {
+      try {
+        const f = T.Note.freq(T.Note.fromMidi(m));
+        if (typeof f === 'number' && f > 0) return f;
+      } catch (e) {}
+    }
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  /* درجة سلم رقم step من الجذر root (اسم نوتة زي D3) */
+  function scaleFreq(root, scaleName, step) {
+    const steps = scaleSteps(scaleName);
+    const oct = Math.floor(step / steps.length);
+    const semi = steps[((step % steps.length) + steps.length) % steps.length];
+    return midiFreq(rootMidi(root) + semi + oct * 12);
+  }
+
+  function makeMusic(sound, out) {
+    const g = gainNode(1);
+    g.connect(out);
+    const conv = ctx.createConvolver();
+    conv.buffer = reverbIR(sound.irSec || 5.5);
+    const wetLp = filter('lowpass', 3600, 0.6);
+    const wet = gainNode(sound.wet == null ? 0.5 : sound.wet);
+    conv.connect(wetLp); wetLp.connect(wet); wet.connect(g);
+    const dry = gainNode(1); dry.connect(g);
+
+    const root = sound.root || 'D3';
+    const scaleName = sound.scale || 'D major pentatonic';
+    const stops = [];
+    const nodes = [conv, wet, dry, g];
+
+    /* الباد: طبقات نغمية بتطلع ببطء */
+    if (sound.notesOnly !== true) {
+      const padG = gainNode(0.0001);
+      const padF = filter('lowpass', 850, 0.7);
+      padG.connect(padF); padF.connect(dry); padF.connect(conv);
+      [0, 2, 4, 9].forEach((st, i) => {
+        const f = scaleFreq(root, scaleName, st);
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+        const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 1.0016;
+        const og = gainNode(0.16 / (i + 1));
+        o.connect(og); o2.connect(og); og.connect(padG);
+        o.start(); o2.start();
+        nodes.push(o, o2, og);
+      });
+      const t0 = now();
+      padG.gain.setValueAtTime(0.0001, t0);
+      padG.gain.linearRampToValueAtTime(0.5, t0 + 9);
+      nodes.push(lfo(0.028, 240, padF.frequency, 850));
+      nodes.push(lfo(0.019, 0.09, padG.gain, null));
+    }
+
+    /* نغمات شبيهة بالبيانو، مجدولة على ساعة الصوت */
+    if (sound.padOnly !== true) {
+      const note = (t) => {
+        const step = Math.floor(Math.random() * 10);
+        const freq = scaleFreq(root, scaleName, step + 5);
+        const vel = 0.09 + Math.random() * 0.10;
+        const dur = 2.4 + Math.random() * 2.4;
+        const car = ctx.createOscillator(); car.type = 'sine'; car.frequency.value = freq;
+        const mod = ctx.createOscillator(); mod.type = 'sine'; mod.frequency.value = freq * 2.004;
+        const modG = gainNode(freq * 1.4);
+        mod.connect(modG); modG.connect(car.frequency);
+        const ng = gainNode(0);
+        car.connect(ng); ng.connect(dry); ng.connect(conv);
+        ng.gain.setValueAtTime(0, t);
+        ng.gain.linearRampToValueAtTime(vel, t + 0.012);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        modG.gain.setValueAtTime(freq * 1.4, t);
+        modG.gain.exponentialRampToValueAtTime(freq * 0.05, t + 0.5);
+        car.start(t); mod.start(t);
+        car.stop(t + dur + 0.1); mod.stop(t + dur + 0.1);
+        setTimeout(() => { try { ng.disconnect(); } catch (e) {} }, Math.max(0, (t - now() + dur + 0.4)) * 1000);
+      };
+      stops.push(grainScheduler(sound.gapMin || 2.4, sound.gapMax || 7, note));
+    }
+
+    return {
+      gain: g,
+      stop() {
+        stops.forEach((f) => { try { f(); } catch (e) {} });
+        nodes.forEach((n) => { try { n.stop && n.stop(now() + 0.05); } catch (e) {} });
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 400);
+      }
+    };
+  }
+
+  /* ---------- أوعية غنائية بتركيب modal ---------- */
+  const BOWL_RATIOS = [1, 2.03, 2.76, 3.94, 5.42, 6.79];
+  function makeModal(sound, out) {
+    const g = gainNode(1);
+    g.connect(out);
+    const conv = ctx.createConvolver();
+    conv.buffer = reverbIR(6);
+    const wet = gainNode(0.45);
+    conv.connect(wet); wet.connect(g);
+    const dry = gainNode(1); dry.connect(g);
+    const bowlScale = sound.scale || 'D minor pentatonic';
+    const roots = sound.roots || scaleSteps(bowlScale).map(
+      (semi) => midiFreq(rootMidi(sound.root || 'C3') + semi)
+    );
+
+    function strike(t) {
+      const base = roots[Math.floor(Math.random() * roots.length)];
+      const vel = 0.16 + Math.random() * 0.12;
+      burstAt(t, { freq: 1400 + Math.random() * 900, q: 1.4, dur: 0.05, vol: vel * 0.4, dest: g });
+      BOWL_RATIOS.forEach((r, i) => {
+        const f = base * r;
+        const dec = Math.max(2.5, (13 - i * 1.7) * (0.8 + Math.random() * 0.5));
+        const amp = vel / (1 + i * 0.85);
+        [-0.45, 0.45].forEach((cents) => {
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = f * (1 + cents / 100);
+          const og = gainNode(0);
+          o.connect(og); og.connect(dry); og.connect(conv);
+          og.gain.setValueAtTime(0, t);
+          og.gain.linearRampToValueAtTime(amp / 2, t + 0.02 + i * 0.004);
+          og.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+          o.start(t); o.stop(t + dec + 0.15);
+          setTimeout(() => { try { og.disconnect(); } catch (e) {} }, Math.max(0, (t - now() + dec + 0.4)) * 1000);
+        });
+      });
+    }
+
+    const stops = [grainScheduler(sound.gapMin || 20, sound.gapMax || 40, strike)];
+    return {
+      gain: g,
+      stop() {
+        stops.forEach((f) => { try { f(); } catch (e) {} });
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 600);
+      }
+    };
+  }
+
+  /* ---------- تسجيلات حقيقية (CC0 / ملك عام) ---------- */
+  const sampleCache = {};
+  function loadSample(url) {
+    if (sampleCache[url]) return sampleCache[url];
+    const pr = fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((buf) => new Promise((res, rej) => ctx.decodeAudioData(buf, res, rej)));
+    sampleCache[url] = pr;
+    return pr;
+  }
+
+  function makeSample(sound, out) {
+    const g = gainNode(1);
+    g.connect(out);
+    let stopped = false;
+    let stopTimer = null;
+    const src = ctx.createBufferSource();
+    src.loop = !sound.xfade;
+
+    if (!sound.xfade) {
+      loadSample(sound.url).then((buf) => {
+        if (stopped || !buf) return;
+        src.buffer = buf;
+        src.connect(g);
+        try { src.start(); } catch (e) {}
+      }).catch(() => {});
+    } else {
+      /* لوب بـcrossfade: بنركب نسختين متتاليتين بنفس الطول، وكل واحدة
+         بتطلع وهي داخلة على اللي بعدها، فمكان الوصل مش مسموع.
+         الجدولة على ساعة الـAudioContext، والمؤقت بس بيحجز لقدام. */
+      loadSample(sound.url).then((buf) => {
+        if (stopped || !buf) return;
+        const xf = Math.min(sound.xfade, Math.max(0.5, buf.duration * 0.25));
+        const period = Math.max(1, buf.duration - xf);
+        let nextAt = now() + 0.15;
+        const make = (at) => {
+          const s2 = ctx.createBufferSource();
+          s2.buffer = buf;
+          const sg = gainNode(0.0001);
+          s2.connect(sg); sg.connect(g);
+          sg.gain.setValueAtTime(0.0001, at);
+          sg.gain.linearRampToValueAtTime(1, at + xf);
+          sg.gain.setValueAtTime(1, at + period);
+          sg.gain.linearRampToValueAtTime(0.0001, at + period + xf);
+          s2.start(at);
+          s2.stop(at + period + xf + 0.1);
+          setTimeout(() => { try { sg.disconnect(); } catch (e) {} },
+            Math.max(0, (at - now() + period + xf + 0.6)) * 1000);
+        };
+        make(nextAt);
+        const id = setInterval(() => {
+          if (stopped || !ctx || ctx.state !== 'running') return;
+          let guard = 0;
+          while (nextAt < now() + 4 && guard++ < 4) { nextAt += period; make(nextAt); }
+        }, 1000);
+        stopTimer = () => clearInterval(id);
+      }).catch(() => {});
+    }
+
+    return {
+      gain: g,
+      stop() {
+        stopped = true;
+        if (stopTimer) { try { stopTimer(); } catch (e) {} }
+        try { src.stop(now() + 0.05); } catch (e) {}
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 400);
+      }
+    };
+  }
+
   /* ---------- بناء طبقة من وصف صوت ---------- */
   function build(sound, out) {
     switch (sound.kind) {
       case 'tone': return makeTone(sound, out);
       case 'binaural': return makeBinaural(sound, out);
       case 'isochronic': return makeIsochronic(sound, out);
+      case 'music': return makeMusic(sound, out);
+      case 'modal': return makeModal(sound, out);
+      case 'sample': return makeSample(sound, out);
       case 'noise': return makeNoise(sound, out);
       case 'nature': return makeNature(sound.id, out);
       default: return makeTone(sound, out);
@@ -611,6 +873,6 @@ const SA = (function () {
   return {
     init, resume, play, stop, stopAll, has, count, setLayerVolume,
     setMasterVolume, getMasterVolume, getAnalyser, getCtx, isRunning,
-    suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime
+    suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime, reverbIR
   };
 })();

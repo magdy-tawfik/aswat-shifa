@@ -131,6 +131,50 @@
     id: 's' + id, kind: 'nature', name, desc, tabs, label: 'طبيعة'
   }));
 
+  /* موسيقى توليدية وأوعية غنائية — كلها مولّدة بالكود، مفيش أي ملف صوت */
+  [
+    ['gmusic', 'موسيقى هادية', 'بيانو وطبقات', { scale: 'D major pentatonic', root: 'D3' }],
+    ['gpad', 'باد هادي', 'طبقات نغمية بطيئة', { scale: 'A minor pentatonic', root: 'A2', padOnly: true }],
+    ['gpiano', 'بيانو هادي', 'نغمات متباعدة', { scale: 'D major pentatonic', root: 'D4', notesOnly: true, gapMin: 3.5, gapMax: 9 }]
+  ].forEach(([id, name, desc, extra]) => push(Object.assign({
+    id, kind: 'music', name, desc, tabs: ['music', 'other'], label: 'مولّد'
+  }, extra)));
+  push({
+    id: 'gbowl', kind: 'modal', name: 'أوعية غنائية', desc: 'رنين بطيء',
+    scale: 'D minor pentatonic', root: 'C3',
+    tabs: ['music', 'other'], label: 'modal'
+  });
+
+  /* تسجيلات حقيقية — CC0 / ملك عام، مضغوطة Opus جوه التطبيق */
+  [
+    ['xrain', 'مطر حقيقي', 'تسجيل مطر', 'audio/rain.ogg'],
+    ['xstream', 'جدول ماء حقيقي', 'تسجيل جدول', 'audio/stream.ogg'],
+    ['xstorm', 'عاصفة حقيقية', 'مطر ورعد وعصافير', 'audio/storm.ogg']
+  ].forEach(([id, name, desc, url]) => push({
+    id, kind: 'sample', name, desc, url, tabs: ['nature', 'sleep'], label: 'تسجيل'
+  }));
+
+  /* مقاطع موسيقية جاهزة (لو فيه ملفات في audio/music + manifest)
+     بتتحمّل عند الفتح، واللوب بيتعمل بـcrossfade. */
+  function loadMusicClips() {
+    fetch('audio/music/manifest.json', { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const clips = (d && d.clips) || [];
+        let added = 0;
+        clips.forEach((c) => {
+          if (!c || !c.id || !c.file || byId(c.id)) return;
+          push({
+            id: c.id, kind: 'sample', name: c.name || 'مقطع', desc: c.desc || '',
+            url: c.file, xfade: c.xfade || 1.6, tabs: ['music'], label: 'مقطع'
+          });
+          added++;
+        });
+        if (added) { renderLib(); }
+      })
+      .catch(() => {});
+  }
+
   /* جلسات جاهزة (تُفتح في الميكسر) */
   const SESSIONS = [
     { id: 'ses1', name: 'استرخاء عميق', desc: '432 هرتز + مطر هادئ', layers: [['f432', 0.55], ['srain', 0.5]], tabs: ['sessions'] },
@@ -140,7 +184,12 @@
     { id: 'ses5', name: 'تأمل وسكينة', desc: '963 هرتز + وعاء تبتي', layers: [['f963', 0.45], ['sbowl', 0.4]], tabs: ['sessions'] },
     { id: 'ses6', name: 'نوم عميق', desc: 'ضوضاء بنية + أمواج', layers: [['nbrown', 0.5], ['socean', 0.45]], tabs: ['sessions', 'sleep'] },
     { id: 'ses7', name: 'ثيتا ومطر', desc: 'ثيتا إيقاعية + مطر هادئ', layers: [['itheta', 0.55], ['srain', 0.5]], tabs: ['sessions', 'bands'] },
-    { id: 'ses8', name: 'ألفا ونار', desc: 'ألفا ثنائية + موقد نار', layers: [['balpha', 0.5], ['sfire', 0.35]], tabs: ['sessions', 'bands'] }
+    { id: 'ses8', name: 'ألفا ونار', desc: 'ألفا ثنائية + موقد نار', layers: [['balpha', 0.5], ['sfire', 0.35]], tabs: ['sessions', 'bands'] },
+    { id: 'ses9', name: 'نوم وثيتا', desc: 'ثيتا إيقاعية + مطر', layers: [['itheta', 0.5], ['srain', 0.45]], tabs: ['sessions', 'sleep', 'bands'] },
+    { id: 'ses10', name: 'تركيز وبيتا', desc: 'بيتا ثنائية + موسيقى', layers: [['bbeta', 0.45], ['gmusic', 0.4]], tabs: ['sessions'] },
+    { id: 'ses11', name: 'استرخاء وأوعية', desc: 'ألفا + أوعية غنائية', layers: [['balpha', 0.45], ['gbowl', 0.4]], tabs: ['sessions', 'sleep'] },
+    { id: 'ses12', name: 'تأمل عميق', desc: 'ثيتا + أوعية + موسيقى', layers: [['itheta', 0.45], ['gbowl', 0.35], ['gmusic', 0.3]], tabs: ['sessions'] },
+    { id: 'ses13', name: 'نوم بمطر حقيقي', desc: 'ثيتا + مطر مسجّل', layers: [['itheta', 0.45], ['xrain', 0.55]], tabs: ['sessions', 'sleep'] }
   ];
   SESSIONS.forEach((s) => push({ id: s.id, kind: 'session', name: s.name, desc: s.desc, tabs: s.tabs, layers: s.layers, label: 'جلسة' }));
 
@@ -374,7 +423,10 @@
   function soundFor(s) {
     const base = {
       kind: s.kind, id: s.id, hz: s.hz, beat: s.beat, noise: s.noise,
-      carrier: s.carrier, depth: s.depth, beatTo: s.beatTo, beatSec: s.beatSec, rateTo: s.rateTo
+      carrier: s.carrier, depth: s.depth, beatTo: s.beatTo, beatSec: s.beatSec, rateTo: s.rateTo,
+      root: s.root, padOnly: s.padOnly, notesOnly: s.notesOnly,
+      gapMin: s.gapMin, gapMax: s.gapMax, wet: s.wet, irSec: s.irSec, scale: s.scale,
+      url: s.url, xfade: s.xfade
     };
     if (s.kind === 'tone') base.wave = player.wave;
     return base;
@@ -995,6 +1047,7 @@
     renderFavs();
     renderMix();
     renderSavedMixes();
+    loadMusicClips();
     updatePlayerUI();
     draw();
     /* استرجاع آخر جلسة عند الفتح */

@@ -1,9 +1,10 @@
-const CACHE = 'sawt-as-safa-v4';
+const CACHE = 'sawt-as-safa-v5';
 const ASSETS = [
   './', './index.html', './css/app.css', './css/fonts.css',
-  './js/audio.js', './js/app.js', './manifest.webmanifest',
+  './js/audio.js', './js/app.js', './js/media.js', './js/vendor/tonal.min.js', './manifest.webmanifest',
   './fonts/tajawal-400.woff2', './fonts/tajawal-500.woff2',
   './fonts/tajawal-700.woff2', './fonts/tajawal-800.woff2',
+  './audio/rain.ogg', './audio/stream.ogg', './audio/storm.ogg',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', (e) => {
