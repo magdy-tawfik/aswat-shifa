@@ -436,7 +436,17 @@
     const s = byId(id);
     if (!s) return;
     if (s.kind === 'session') { loadSession(s); return; }
+    const wasPlaying = player.playing;
+    const changed = player.id !== id;
     player.id = id;
+    if (wasPlaying && changed) {
+      /* لو في صوت شغال وفتحنا صوت تاني، بنبدّل الصوت فورًا
+         عشان اللي مكتوب على الشاشة هو اللي بيتسمع */
+      player.elapsed = 0;
+      startPlayback();
+      renderLib();
+      renderFavs();
+    }
     updatePlayerUI();
     nav('player');
   }
