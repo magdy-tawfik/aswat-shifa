@@ -1,0 +1,859 @@
+/* ============================================================
+   صوت الصفاء — واجهة التطبيق
+   ============================================================ */
+(function () {
+  'use strict';
+
+  /* ============ بيانات الأصوات ============ */
+  const S = [];
+  const push = (o) => { S.push(o); return o; };
+
+  /* سولفيجيو */
+  [
+    [174, 'التردد الأساسي', 'يُقال إنه يرتبط بالشعور بالراحة والأمان'],
+    [285, 'التجدد', 'يُعتقد تقليديًا أنه مرتبط بالتجدد واستعادة التوازن'],
+    [396, 'التحرر', 'يُقال إنه يرتبط بالتحرر من الخوف والذنب'],
+    [417, 'التغيير', 'يُقال إنه يرتبط بتسهيل التغيير وترك ما مضى'],
+    [528, 'الحب والتحول', 'يُقال إنه مرتبط بالتحول الإيجابي والمحبة'],
+    [639, 'الترابط', 'يُقال إنه مرتبط بالانسجام في العلاقات'],
+    [741, 'التعبير', 'يُقال إنه مرتبط بالتعبير وصفاء الذهن'],
+    [852, 'الحدس', 'يُقال إنه مرتبط بالحدس والإحساس الداخلي'],
+    [963, 'الوعي الأعلى', 'يُقال إنه مرتبط بالوعي الروحي في التراث الصوتي']
+  ].forEach(([hz, name, desc]) => push({
+    id: 'f' + hz, kind: 'tone', hz, name, desc, tabs: ['solfeggio'], label: hz + ' Hz'
+  }));
+
+  /* الترددات الشفائية / الضبط الموسيقي */
+  [
+    [432, 'السلام والانسجام', 'ضبط موسيقي بديل شائع في مجتمعات الاسترخاء', 'هدوء عميق وتوازن داخلي'],
+    [440, 'الضبط القياسي', 'معيار الضبط الموسيقي المتعارف عليه عالميًا'],
+    [256, 'دو الوسطى', 'نغمة مرجعية موسيقية تقليدية'],
+    [512, 'نغمة موسيقية', 'نغمة أعلى بأوكتاف من 256 هرتز'],
+    [1000, 'نغمة اختبار', 'نغمة مرجعية تُستخدم في اختبارات الصوت'],
+    [2000, 'نغمة اختبار عليا', 'نغمة مرجعية عالية للاختبار']
+  ].forEach(([hz, name, desc, sub]) => push({
+    id: 'f' + hz, kind: 'tone', hz, name, desc: sub || desc, tabs: ['healing'], label: hz + ' Hz', fullDesc: desc
+  }));
+
+  /* النبضات الثنائية */
+  [
+    ['delta', 2, 'دلتا', '0.5–4 هرتز', 'يُستخدم تقليديًا في محتوى النوم العميق'],
+    ['theta', 6, 'ثيتا', '4–8 هرتز', 'يُستخدم تقليديًا في محتوى التأمل'],
+    ['alpha', 10, 'ألفا', '8–13 هرتز', 'يُستخدم تقليديًا في محتوى الاسترخاء'],
+    ['beta', 18, 'بيتا', '13–30 هرتز', 'يُستخدم تقليديًا في محتوى التركيز'],
+    ['gamma', 40, 'جاما', '30–50 هرتز', 'يُستخدم تقليديًا في محتوى الانتباه']
+  ].forEach(([id, beat, name, range, desc]) => push({
+    id: 'b' + id, kind: 'binaural', hz: 200, beat, name: 'نبضات ' + name, desc, tabs: ['other'],
+    label: beat + ' Hz نبض', stereo: true, fullDesc: range
+  }));
+
+  /* الضوضاء الملونة */
+  [
+    ['white', 'الضوضاء البيضاء', 'صوت واسع الترددات يُستخدم لإخفاء الأصوات المحيطة', ['other', 'sleep']],
+    ['pink', 'الضوضاء الوردية', 'توزيع طاقة أكثر نعومة من البيضاء', ['other', 'sleep']],
+    ['brown', 'الضوضاء البنية', 'صوت منخفض وعميق وناعم نسبيًا', ['other', 'sleep']],
+    ['blue', 'الضوضاء الزرقاء', 'طاقتها تزيد مع الترددات العالية', ['other']]
+  ].forEach(([id, name, desc, tabs]) => push({
+    id: 'n' + id, kind: 'noise', noise: id, name, desc, tabs, label: 'ضوضاء'
+  }));
+
+  /* أصوات الطبيعة */
+  [
+    ['rain', 'المطر الهادئ', 'محاكاة صوتية للمطر من ضوضاء مفلترة', ['nature', 'sleep']],
+    ['wind', 'نسيم الرياح', 'رياح متدرجة من ضوضاء بنية منخفضة', ['nature']],
+    ['fire', 'موقد النار', 'خشخشة نار مع فرقعات عشوائية', ['nature', 'sleep']],
+    ['ocean', 'أمواج البحر', 'مد وجزر بطيء من ضوضاء مفلترة', ['nature', 'sleep']],
+    ['stream', 'جريان الماء', 'جدول ماء رقيق متغير الشدة', ['nature']],
+    ['forest', 'أجواء الغابة', 'خلفية هادئة مع زقزقة متقطعة', ['nature']],
+    ['night', 'أصوات الليل', 'ليل هادئ مع صرير الحشرات', ['nature', 'sleep']],
+    ['bowl', 'وعاء تبتي', 'رنين أوعية صوتية بتضاؤل طويل', ['nature']],
+    ['bells', 'أجراس هادئة', 'أجراس ناعمة متباعدة', ['nature']],
+    ['thunder', 'عاصفة رعدية', 'مطر مع رعد بعيد', ['nature']]
+  ].forEach(([id, name, desc, tabs]) => push({
+    id: 's' + id, kind: 'nature', name, desc, tabs, label: 'طبيعة'
+  }));
+
+  /* جلسات جاهزة (تُفتح في الميكسر) */
+  const SESSIONS = [
+    { id: 'ses1', name: 'استرخاء عميق', desc: '432 هرتز + مطر هادئ', layers: [['f432', 0.55], ['srain', 0.5]], tabs: ['sessions'] },
+    { id: 'ses2', name: 'مساء هادئ', desc: '174 هرتز + نسيم رياح', layers: [['f174', 0.5], ['swind', 0.45]], tabs: ['sessions'] },
+    { id: 'ses3', name: 'ليلة ممطرة', desc: 'ضوضاء بنية + مطر + نار', layers: [['nbrown', 0.45], ['srain', 0.5], ['sfire', 0.3]], tabs: ['sessions', 'sleep'] },
+    { id: 'ses4', name: 'تركيز وصفاء', desc: '528 هرتز + ضوضاء وردية', layers: [['f528', 0.5], ['npink', 0.35]], tabs: ['sessions'] },
+    { id: 'ses5', name: 'تأمل وسكينة', desc: '963 هرتز + وعاء تبتي', layers: [['f963', 0.45], ['sbowl', 0.4]], tabs: ['sessions'] },
+    { id: 'ses6', name: 'نوم عميق', desc: 'ضوضاء بنية + أمواج', layers: [['nbrown', 0.5], ['socean', 0.45]], tabs: ['sessions', 'sleep'] }
+  ];
+  SESSIONS.forEach((s) => push({ id: s.id, kind: 'session', name: s.name, desc: s.desc, tabs: s.tabs, layers: s.layers, label: 'جلسة' }));
+
+  const byId = (id) => S.find((s) => s.id === id);
+
+  /* ============ الحالة المحفوظة ============ */
+  const LS = {
+    favs: 'sawt.favs.v1',
+    settings: 'sawt.settings.v1',
+    last: 'sawt.last.v1',
+    mix: 'sawt.mix.v1',
+    mixes: 'sawt.mixes.v1'
+  };
+  const readJSON = (k, d) => {
+    try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; }
+  };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  const settings = Object.assign(
+    { volume: 0.35, restore: true, motion: true },
+    readJSON(LS.settings, {})
+  );
+  let favs = readJSON(LS.favs, ['f432', 'srain']);
+  let mix = readJSON(LS.mix, [{ id: 'srain', vol: 0.7, on: true }, { id: 'swind', vol: 0.5, on: true }, { id: 'sfire', vol: 0.3, on: true }]);
+  let savedMixes = readJSON(LS.mixes, []);
+  let lastSession = readJSON(LS.last, { id: 'f432', at: 0 });
+
+  /* ============ عناصر ============ */
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const el = {
+    app: $('#app'),
+    screens: $$('.screen'),
+    tabs: $$('.tab'),
+    libList: $('#libList'),
+    favList: $('#favList'),
+    mixList: $('#mixList'),
+    sheet: $('#sheet'),
+    sheetBody: $('#sheetBody'),
+    sheetTitle: $('#sheetTitle'),
+    backdrop: $('#sheetBackdrop'),
+    toast: $('#toast')
+  };
+
+  /* ============ أدوات ============ */
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.hidden = false;
+    requestAnimationFrame(() => el.toast.classList.add('show'));
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => {
+      el.toast.classList.remove('show');
+      setTimeout(() => { el.toast.hidden = true; }, 260);
+    }, 2200);
+  }
+
+  const arNum = (n) => String(n);
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return arNum(String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'));
+  }
+  function pct(v) { return Math.round(v * 100) + '%'; }
+
+  /* زخرفة دائرية (ماندالا) لكل بطاقة */
+  function mandala(seed, hue) {
+    const petals = 8 + (seed % 5) * 2;
+    const col = hue || '#e8cb8f';
+    let paths = '';
+    for (let i = 0; i < petals; i++) {
+      const a = (360 / petals) * i;
+      paths += `<ellipse cx="32" cy="18" rx="5" ry="12" transform="rotate(${a} 32 32)" fill="none" stroke="${col}" stroke-width="0.9" opacity=".85"/>`;
+    }
+    return `<svg class="mandala${seed % 2 ? ' rev' : ''}" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="none" stroke="${col}" stroke-width="0.7" opacity=".5"/>
+      <circle cx="32" cy="32" r="19" fill="none" stroke="${col}" stroke-width="0.7" opacity=".45"/>
+      ${paths}
+      <circle cx="32" cy="32" r="6" fill="none" stroke="${col}" stroke-width="1.1"/>
+      <circle cx="32" cy="32" r="1.6" fill="${col}"/>
+    </svg>`;
+  }
+
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24" class="ic-sm"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" class="ic-sm"><path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" class="ic-sm"><path d="M12 20s-7-4.4-7-9.4A4.1 4.1 0 0 1 12 7.6 4.1 4.1 0 0 1 19 10.6C19 15.6 12 20 12 20Z"/></svg>'
+  };
+
+  /* ============ التنقل ============ */
+  const stack = ['home'];
+  function nav(name, opts) {
+    opts = opts || {};
+    const target = $('#screen-' + name);
+    if (!target) return;
+    el.screens.forEach((s) => s.classList.toggle('active', s === target));
+    el.tabs.forEach((t) => t.classList.toggle('active', t.dataset.nav === name));
+    if (opts.push !== false) {
+      if (stack[stack.length - 1] !== name) stack.push(name);
+    }
+    if (opts.tab) setLibTab(opts.tab);
+    target.scrollTop = 0;
+    const body = $('.scroll-body', target);
+    if (body) body.scrollTop = 0;
+    if (name === 'mixer') renderMix();
+    if (name === 'favorites') renderFavs();
+  }
+  function back() {
+    stack.pop();
+    const prev = stack[stack.length - 1] || 'home';
+    nav(prev, { push: false });
+  }
+
+  document.addEventListener('click', (e) => {
+    const navBtn = e.target.closest('[data-nav]');
+    if (navBtn) { nav(navBtn.dataset.nav, { tab: navBtn.dataset.tab }); return; }
+    if (e.target.closest('[data-back]')) { back(); return; }
+  });
+
+  /* ============ المكتبة ============ */
+  let libTab = 'solfeggio';
+  let libQuery = '';
+
+  function setLibTab(tab) {
+    if (!tab) return;
+    libTab = tab;
+    $$('#libChips .chip').forEach((c) => c.classList.toggle('active', c.dataset.tab === tab));
+    renderLib();
+  }
+
+  function listFor(tab, q) {
+    let items = S.filter((s) => s.tabs.indexOf(tab) >= 0);
+    if (q) {
+      const t = q.trim();
+      items = S.filter((s) => (s.name + ' ' + (s.label || '') + ' ' + (s.hz || '') + ' ' + s.desc).indexOf(t) >= 0);
+    }
+    return items;
+  }
+
+  function freqCardHTML(s, idx) {
+    const playing = player.id === s.id && player.playing;
+    const isFav = favs.indexOf(s.id) >= 0;
+    const hz = s.hz ? `<span class="fc-hz">${arNum(s.hz)} <small>Hz</small></span>` : `<span class="fc-hz">${s.name}</span>`;
+    return `<div class="freq-card${playing ? ' playing' : ''}" data-id="${s.id}">
+      ${mandala(idx + (s.hz || 7), s.kind === 'nature' ? '#a8d9c8' : '#e8cb8f')}
+      <div class="fc-txt">
+        ${hz}
+        <div class="fc-desc">${s.hz ? s.name + ' · ' : ''}${s.desc}</div>
+      </div>
+      <div class="fc-actions">
+        <button class="fc-btn${isFav ? ' fav' : ''}" data-fav="${s.id}" aria-label="مفضلة">${ICON.heart}</button>
+        <button class="fc-btn" data-play="${s.id}" aria-label="تشغيل">${playing ? ICON.pause : ICON.play}</button>
+      </div>
+    </div>`;
+  }
+
+  function renderLib() {
+    const items = listFor(libTab, libQuery);
+    if (!items.length) {
+      el.libList.innerHTML = `<div class="empty">لا يوجد نتائج في هذا القسم</div>`;
+      return;
+    }
+    el.libList.innerHTML = items.map((s, i) => freqCardHTML(s, i)).join('');
+  }
+
+  el.libList.addEventListener('click', (e) => {
+    const favBtn = e.target.closest('[data-fav]');
+    if (favBtn) { toggleFav(favBtn.dataset.fav); return; }
+    const playBtn = e.target.closest('[data-play]');
+    if (playBtn) { playFrom(playBtn.dataset.play); return; }
+    const card = e.target.closest('.freq-card');
+    if (card) { openPlayer(card.dataset.id); }
+  });
+
+  $('#libChips').addEventListener('click', (e) => {
+    const c = e.target.closest('.chip');
+    if (c) setLibTab(c.dataset.tab);
+  });
+
+  $('#searchToggle').addEventListener('click', () => {
+    const w = $('#searchWrap');
+    w.hidden = !w.hidden;
+    if (!w.hidden) $('#searchInput').focus();
+    else { libQuery = ''; $('#searchInput').value = ''; renderLib(); }
+  });
+  $('#searchInput').addEventListener('input', (e) => { libQuery = e.target.value; renderLib(); });
+
+  /* ============ المفضلة ============ */
+  function toggleFav(id) {
+    const i = favs.indexOf(id);
+    if (i >= 0) { favs.splice(i, 1); toast('اتشال من المفضلة'); }
+    else { favs.push(id); toast('اتضاف للمفضلة'); }
+    writeJSON(LS.favs, favs);
+    renderLib();
+    renderFavs();
+    updatePlayerUI();
+  }
+
+  function renderFavs() {
+    const items = favs.map(byId).filter(Boolean);
+    if (!items.length) {
+      el.favList.innerHTML = `<div class="empty">
+        <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.4A4.1 4.1 0 0 1 12 7.6 4.1 4.1 0 0 1 19 10.6C19 15.6 12 20 12 20Z"/></svg>
+        لسه مفيش حاجة في المفضلة.<br>اضغط القلب على أي تردد أو صوت وهيتحفظ هنا.</div>`;
+      return;
+    }
+    el.favList.innerHTML = items.map((s, i) => freqCardHTML(s, i)).join('');
+  }
+
+  el.favList.addEventListener('click', (e) => {
+    const favBtn = e.target.closest('[data-fav]');
+    if (favBtn) { toggleFav(favBtn.dataset.fav); return; }
+    const playBtn = e.target.closest('[data-play]');
+    if (playBtn) { playFrom(playBtn.dataset.play); return; }
+    const card = e.target.closest('.freq-card');
+    if (card) openPlayer(card.dataset.id);
+  });
+
+  /* ============ المشغل ============ */
+  const player = {
+    id: 'f432',
+    playing: false,
+    duration: 600,
+    startedAt: 0,
+    elapsed: 0,
+    wave: 'sine',
+    loop: false,
+    shuffle: false,
+    sleepAt: 0
+  };
+
+  function soundFor(s) {
+    const base = { kind: s.kind, id: s.id, hz: s.hz, beat: s.beat, noise: s.noise };
+    if (s.kind === 'tone') base.wave = player.wave;
+    return base;
+  }
+
+  function openPlayer(id) {
+    const s = byId(id);
+    if (!s) return;
+    if (s.kind === 'session') { loadSession(s); return; }
+    player.id = id;
+    updatePlayerUI();
+    nav('player');
+  }
+
+  function playFrom(id) {
+    const s = byId(id);
+    if (!s) return;
+    if (s.kind === 'session') { loadSession(s); return; }
+    if (player.id === id && player.playing) { pause(); return; }
+    player.id = id;
+    startPlayback();
+    updatePlayerUI();
+    renderLib();
+    renderFavs();
+  }
+
+  function startPlayback() {
+    const s = byId(player.id);
+    if (!s) return;
+    SA.setMasterVolume(settings.volume);
+    SA.play('player', soundFor(s), 1);
+    player.playing = true;
+    player.startedAt = Date.now() - player.elapsed * 1000;
+    lastSession = { id: s.id, at: Date.now() };
+    writeJSON(LS.last, lastSession);
+    updateOrb();
+    if (s.stereo) toast('استخدم سماعة ستيريو للنبضات الثنائية');
+  }
+
+  function pause() {
+    player.elapsed = (Date.now() - player.startedAt) / 1000;
+    SA.stop('player');
+    player.playing = false;
+    updatePlayerUI();
+    renderLib();
+    renderFavs();
+  }
+
+  function stopPlayback() {
+    SA.stop('player');
+    player.playing = false;
+    player.elapsed = 0;
+    updatePlayerUI();
+    renderLib();
+    renderFavs();
+  }
+
+  function updateOrb() {
+    $('#orb').classList.toggle('playing', player.playing);
+    $('#playIcon').innerHTML = player.playing
+      ? '<path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none"/>'
+      : '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>';
+  }
+
+  function updatePlayerUI() {
+    const s = byId(player.id) || byId('f432');
+    $('#pHz').textContent = s.hz ? arNum(s.hz) : arNum(s.beat || '—');
+    $('#pName').textContent = s.hz ? s.name : s.name;
+    $('#tTotal').textContent = player.duration ? fmt(player.duration) : '∞';
+    $('#sessionLabel').textContent = player.duration ? arNum(player.duration / 60) + ' دقائق' : 'بدون حد';
+    const fv = $('#favToggle');
+    fv.classList.toggle('on', favs.indexOf(s.id) >= 0);
+    fv.querySelector('svg').style.fill = favs.indexOf(s.id) >= 0 ? 'var(--gold)' : 'none';
+    updateOrb();
+    $('#volLabel').textContent = 'الصوت ' + pct(settings.volume);
+    $('#sleepLabel').textContent = player.sleepAt ? 'نوم ' + fmt(Math.max(0, (player.sleepAt - Date.now()) / 1000)) : 'مؤقت النوم';
+    $$('.w-chip').forEach((c) => c.classList.toggle('active', c.dataset.wave === player.wave));
+    $('#loopBtn').classList.toggle('on', player.loop);
+    $('#shuffleBtn').classList.toggle('on', player.shuffle);
+    $('#progress').max = player.duration || 1;
+    $('#progress').value = Math.min(player.elapsed, player.duration || 1);
+    $('#tCur').textContent = fmt(player.elapsed);
+  }
+
+  $('#playBtn').addEventListener('click', () => {
+    if (player.playing) pause(); else startPlayback();
+    updatePlayerUI();
+    renderLib();
+    renderFavs();
+  });
+
+  $('#favToggle').addEventListener('click', () => toggleFav(player.id));
+
+  function step(dir) {
+    const list = listFor(libTab).filter((s) => s.kind !== 'session');
+    if (!list.length) return;
+    let i = list.findIndex((s) => s.id === player.id);
+    if (player.shuffle) i = Math.floor(Math.random() * list.length);
+    else i = (i + dir + list.length) % list.length;
+    player.id = list[i].id;
+    player.elapsed = 0;
+    if (player.playing) startPlayback();
+    updatePlayerUI();
+    renderLib();
+  }
+  $('#nextBtn').addEventListener('click', () => step(1));
+  $('#prevBtn').addEventListener('click', () => step(-1));
+
+  $('#progress').addEventListener('input', (e) => {
+    if (!player.duration) return;
+    player.elapsed = Number(e.target.value);
+    player.startedAt = Date.now() - player.elapsed * 1000;
+    $('#tCur').textContent = fmt(player.elapsed);
+  });
+
+  $('#loopBtn').addEventListener('click', () => { player.loop = !player.loop; updatePlayerUI(); toast(player.loop ? 'التكرار شغال' : 'التكرار مقفول'); });
+  $('#shuffleBtn').addEventListener('click', () => { player.shuffle = !player.shuffle; updatePlayerUI(); toast(player.shuffle ? 'العشوائي شغال' : 'العشوائي مقفول'); });
+
+  $$('.w-chip').forEach((c) => c.addEventListener('click', () => {
+    player.wave = c.dataset.wave;
+    if (player.playing) startPlayback();
+    updatePlayerUI();
+  }));
+
+  /* ============ الألواح ============ */
+  function openSheet(title, html) {
+    el.sheetTitle.textContent = title;
+    el.sheetBody.innerHTML = html;
+    el.sheet.hidden = false;
+    el.backdrop.hidden = false;
+  }
+  function closeSheet() {
+    el.sheet.hidden = true;
+    el.backdrop.hidden = true;
+  }
+  $('#sheetClose').addEventListener('click', closeSheet);
+  el.backdrop.addEventListener('click', closeSheet);
+
+  /* مدة الجلسة */
+  $('#sessionRow').addEventListener('click', () => {
+    const opts = [5, 10, 15, 30, 60, 0];
+    openSheet('مدة الجلسة', opts.map((m) => `
+      <button class="opt${player.duration === m * 60 ? ' sel' : ''}" data-dur="${m}">
+        <span>${m ? arNum(m) + ' دقائق' : 'بدون حد'}</span>
+        ${player.duration === m * 60 ? '<span class="chev">✓</span>' : ''}
+      </button>`).join(''));
+  });
+
+  el.sheetBody.addEventListener('click', (e) => {
+    const d = e.target.closest('[data-dur]');
+    if (d) {
+      player.duration = Number(d.dataset.dur) * 60;
+      player.elapsed = 0;
+      player.startedAt = Date.now();
+      closeSheet();
+      updatePlayerUI();
+      return;
+    }
+    const sv = e.target.closest('[data-sleep]');
+    if (sv) {
+      const m = Number(sv.dataset.sleep);
+      player.sleepAt = m ? Date.now() + m * 60000 : 0;
+      closeSheet();
+      updatePlayerUI();
+      toast(m ? 'مؤقت النوم: ' + arNum(m) + ' دقيقة' : 'المؤقت اتقفل');
+      return;
+    }
+    const v = e.target.closest('[data-setvol]');
+    if (v) {
+      settings.volume = Number(v.dataset.setvol);
+      SA.setMasterVolume(settings.volume);
+      writeJSON(LS.settings, settings);
+      syncSettingsUI();
+      closeSheet();
+      updatePlayerUI();
+      return;
+    }
+    const snd = e.target.closest('[data-add]');
+    if (snd) {
+      addLayer(snd.dataset.add);
+      closeSheet();
+      return;
+    }
+    const rm = e.target.closest('[data-rm]');
+    if (rm) {
+      removeLayer(rm.dataset.rm);
+      closeSheet();
+      return;
+    }
+    const sm = e.target.closest('[data-loadmix]');
+    if (sm) {
+      loadSavedMix(Number(sm.dataset.loadmix));
+      closeSheet();
+    }
+  });
+
+  /* مؤقت النوم */
+  $('#sleepBtn').addEventListener('click', () => {
+    const opts = [5, 15, 30, 45, 60, 0];
+    openSheet('مؤقت النوم', `<p class="muted" style="font-size:12px;color:#9db6ae;margin:0 0 12px">الصوت هيخف بالتدريج ويقف لوحده.</p>` +
+      opts.map((m) => `<button class="opt" data-sleep="${m}"><span>${m ? arNum(m) + ' دقيقة' : 'إلغاء المؤقت'}</span></button>`).join(''));
+  });
+
+  /* مستوى الصوت */
+  $('#volBtn').addEventListener('click', () => {
+    const opts = [0.15, 0.25, 0.35, 0.5, 0.7];
+    openSheet('مستوى الصوت', `<p style="font-size:12px;color:#9db6ae;margin:0 0 12px">المستوى الافتراضي منخفض للأمان. ابدأ دايمًا بهدوء.</p>` +
+      opts.map((v) => `<button class="opt${Math.abs(settings.volume - v) < 0.01 ? ' sel' : ''}" data-setvol="${v}">
+        <span>${pct(v)}${v === 0.35 ? ' (الافتراضي)' : ''}</span>${Math.abs(settings.volume - v) < 0.01 ? '<span class="chev">✓</span>' : ''}
+      </button>`).join(''));
+  });
+
+  /* ============ الميكسر ============ */
+  let mixPlaying = false;
+
+  function mixSound(id) { return soundFor(byId(id) || { kind: 'noise', noise: 'pink' }); }
+
+  function renderMix() {
+    if (!mix.length) {
+      el.mixList.innerHTML = `<div class="empty">المزيج فاضي.<br>اضغط «إضافة صوت جديد» وابدأ تركّب طبقاتك.</div>`;
+    } else {
+      el.mixList.innerHTML = mix.map((l, i) => {
+        const s = byId(l.id) || { name: l.id, desc: '', kind: 'noise' };
+        return `<div class="layer${l.on ? '' : ' off'}" data-layer="${l.id}">
+          <div class="thumb" style="background:linear-gradient(140deg,#0a5a52,#06383a)">
+            ${mandala(i + 3, '#bfe6d6')}
+          </div>
+          <div class="l-main">
+            <div class="l-top">
+              <span class="l-name">${s.name}</span>
+              <span class="l-val">${pct(l.vol)}</span>
+            </div>
+            <div class="l-row">
+              <label class="switch">
+                <input type="checkbox" data-toggle="${l.id}" ${l.on ? 'checked' : ''}>
+                <i class="sw"></i>
+              </label>
+              <input type="range" class="slider" min="0" max="100" value="${Math.round(l.vol * 100)}" data-vol="${l.id}">
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    const names = mix.filter((l) => l.on).map((l) => (byId(l.id) || {}).name).filter(Boolean);
+    $('#mixSummary').textContent = names.length ? names.join(' + ') : 'لا يوجد أصوات بعد';
+    $('#playMixLabel').textContent = mixPlaying ? 'إيقاف المزيج' : 'تشغيل المزيج';
+    writeJSON(LS.mix, mix);
+  }
+
+  el.mixList.addEventListener('input', (e) => {
+    const v = e.target.closest('[data-vol]');
+    if (!v) return;
+    const l = mix.find((x) => x.id === v.dataset.vol);
+    if (!l) return;
+    l.vol = Number(v.value) / 100;
+    const card = v.closest('.layer');
+    card.querySelector('.l-val').textContent = pct(l.vol);
+    if (mixPlaying && l.on) SA.setLayerVolume('mix:' + l.id, l.vol);
+    writeJSON(LS.mix, mix);
+  });
+
+  el.mixList.addEventListener('change', (e) => {
+    const t = e.target.closest('[data-toggle]');
+    if (!t) return;
+    const l = mix.find((x) => x.id === t.dataset.toggle);
+    if (!l) return;
+    l.on = t.checked;
+    renderMix();
+    if (mixPlaying) syncMixAudio();
+  });
+
+  function syncMixAudio() {
+    SA.stopAll();
+    mixPlaying = false;
+    if (!mix.length) return;
+    SA.setMasterVolume(settings.volume);
+    const active = mix.filter((l) => l.on);
+    if (!active.length) return;
+    active.forEach((l) => SA.play('mix:' + l.id, mixSound(l.id), l.vol));
+    mixPlaying = true;
+  }
+
+  function addLayer(id) {
+    if (mix.some((l) => l.id === id)) { toast('الصوت موجود بالفعل في المزيج'); return; }
+    if (mix.length >= 6) { toast('الحد الأقصى ٦ طبقات'); return; }
+    mix.push({ id, vol: 0.5, on: true });
+    renderMix();
+    if (mixPlaying) syncMixAudio();
+  }
+
+  function removeLayer(id) {
+    mix = mix.filter((l) => l.id !== id);
+    if (mixPlaying) { SA.stop('mix:' + id); if (!mix.some((l) => l.on)) mixPlaying = false; }
+    renderMix();
+  }
+
+  $('#addLayer').addEventListener('click', () => {
+    const pool = S.filter((s) => s.kind !== 'session' && !mix.some((l) => l.id === s.id));
+    openSheet('إضافة صوت', pool.length
+      ? pool.map((s) => `<button class="opt" data-add="${s.id}">
+          <span>${s.name}</span><small>${s.hz ? arNum(s.hz) + ' Hz' : (s.label || '')}</small>
+        </button>`).join('')
+      : `<p style="color:#9db6ae;font-size:13px">كل الأصوات مضافة بالفعل.</p>`);
+  });
+
+  $('#playMix').addEventListener('click', () => {
+    if (mixPlaying) {
+      SA.stopAll();
+      mixPlaying = false;
+      renderMix();
+      return;
+    }
+    if (!mix.length) { toast('أضف صوت واحد على الأقل'); return; }
+    syncMixAudio();
+    renderMix();
+    if (mixPlaying) toast('المزيج شغال — ' + mix.filter((l) => l.on).length + ' طبقات');
+  });
+
+  $('#mixOptions').addEventListener('click', () => {
+    if (!mix.length) { toast('المزيج فاضي'); return; }
+    openSheet('خيارات المزيج', `<button class="opt" data-act="clear"><span>تفريغ المزيج</span></button>`);
+  });
+
+  el.sheetBody.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]');
+    if (a && a.dataset.act === 'clear') {
+      SA.stopAll();
+      mixPlaying = false;
+      mix = [];
+      renderMix();
+      closeSheet();
+    }
+  });
+
+  $('#saveMix').addEventListener('click', () => {
+    if (!mix.length) { toast('المزيج فاضي'); return; }
+    const name = 'مزيج ' + arNum(savedMixes.length + 1);
+    savedMixes.push({ name, layers: JSON.parse(JSON.stringify(mix)), at: Date.now() });
+    writeJSON(LS.mixes, savedMixes);
+    renderSavedMixes();
+    toast('اتحفظ: ' + name);
+  });
+
+  function renderSavedMixes() {
+    const box = $('#savedMixes');
+    if (!savedMixes.length) { box.innerHTML = `<p class="muted" style="font-size:12px;color:#9db6ae">مفيش مزيج محفوظ لسه.</p>`; return; }
+    box.innerHTML = savedMixes.map((m, i) => `<div class="saved-mix">
+        <span>${m.name}</span>
+        <button data-loadmix="${i}">تشغيل</button>
+      </div>`).join('');
+  }
+
+  function loadSavedMix(i) {
+    const m = savedMixes[i];
+    if (!m) return;
+    mix = JSON.parse(JSON.stringify(m.layers));
+    SA.stopAll();
+    mixPlaying = false;
+    renderMix();
+    nav('mixer');
+    toast('اتحمّل: ' + m.name);
+  }
+
+  function loadSession(s) {
+    mix = s.layers.map(([id, vol]) => ({ id, vol, on: true }));
+    SA.stopAll();
+    mixPlaying = false;
+    renderMix();
+    nav('mixer');
+    setTimeout(() => {
+      syncMixAudio();
+      renderMix();
+      toast('تم تشغيل: ' + s.name);
+    }, 120);
+  }
+
+  /* ============ الرئيسية ============ */
+  function renderHome() {
+    const s = byId(lastSession.id) || byId('f432');
+    if (s && s.hz) {
+      $('#featHz').textContent = arNum(s.hz);
+      $('#featName').textContent = s.name;
+      $('#featDesc').textContent = s.desc;
+    } else if (s) {
+      $('#featHz').textContent = '♪';
+      $('#featName').textContent = s.name;
+      $('#featDesc').textContent = s.desc;
+    }
+    const ls = $('#lastSession');
+    if (lastSession.at) {
+      const mins = Math.max(1, Math.round((Date.now() - lastSession.at) / 60000));
+      const when = mins < 60 ? 'من ' + arNum(mins) + ' دقيقة' : 'من ' + arNum(Math.round(mins / 60)) + ' ساعة';
+      $('#lsName').textContent = s ? s.name : '';
+      $('#lsTime').textContent = when;
+      ls.hidden = false;
+    } else {
+      ls.hidden = true;
+    }
+  }
+
+  $('#homePlay').addEventListener('click', () => {
+    const s = byId(lastSession.id) || byId('f432');
+    if (!s) return;
+    if (s.kind === 'session') { loadSession(s); return; }
+    if (player.playing && player.id === s.id) { pause(); nav('player'); return; }
+    player.id = s.id;
+    player.elapsed = 0;
+    startPlayback();
+    nav('player');
+    updatePlayerUI();
+  });
+
+  $('#lastSession').addEventListener('click', () => {
+    const s = byId(lastSession.id);
+    if (!s) return;
+    if (s.kind === 'session') loadSession(s); else openPlayer(s.id);
+  });
+
+  /* ============ المزيد ============ */
+  function syncSettingsUI() {
+    $('#defaultVol').value = Math.round(settings.volume * 100);
+    $('#defaultVolLabel').textContent = pct(settings.volume);
+    $('#autoplayChk').checked = !!settings.restore;
+    $('#motionChk').checked = !!settings.motion;
+    document.body.classList.toggle('no-motion', !settings.motion);
+  }
+
+  $('#defaultVol').addEventListener('input', (e) => {
+    settings.volume = Number(e.target.value) / 100;
+    $('#defaultVolLabel').textContent = pct(settings.volume);
+    SA.setMasterVolume(settings.volume);
+    writeJSON(LS.settings, settings);
+  });
+  $('#autoplayChk').addEventListener('change', (e) => {
+    settings.restore = e.target.checked;
+    writeJSON(LS.settings, settings);
+  });
+  $('#motionChk').addEventListener('change', (e) => {
+    settings.motion = e.target.checked;
+    document.body.classList.toggle('no-motion', !settings.motion);
+    writeJSON(LS.settings, settings);
+  });
+
+  /* ============ حلقة الوقت ============ */
+  function tick() {
+    if (player.playing) {
+      player.elapsed = (Date.now() - player.startedAt) / 1000;
+      if (player.duration && player.elapsed >= player.duration) {
+        if (player.loop) {
+          player.elapsed = 0;
+          player.startedAt = Date.now();
+        } else {
+          stopPlayback();
+          toast('خلصت الجلسة — استريح شوية');
+        }
+      }
+      $('#tCur').textContent = fmt(player.elapsed);
+      $('#progress').value = Math.min(player.elapsed, player.duration || 1);
+    }
+    if (player.sleepAt && Date.now() >= player.sleepAt) {
+      player.sleepAt = 0;
+      SA.stopAll();
+      mixPlaying = false;
+      player.playing = false;
+      renderMix();
+      updatePlayerUI();
+      renderLib();
+      toast('مؤقت النوم خلص — الصوت وقف');
+    } else if (player.sleepAt) {
+      $('#sleepLabel').textContent = 'نوم ' + fmt(Math.max(0, (player.sleepAt - Date.now()) / 1000));
+    }
+  }
+  setInterval(tick, 500);
+
+  /* ============ الرسم الموجي ============ */
+  const canvas = $('#viz');
+  const cctx = canvas.getContext('2d');
+  function draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const size = canvas.clientWidth || 290;
+    if (canvas.width !== Math.round(size * dpr)) {
+      canvas.width = Math.round(size * dpr);
+      canvas.height = Math.round(size * dpr);
+    }
+    const w = canvas.width, h = canvas.height;
+    cctx.clearRect(0, 0, w, h);
+    const an = SA.getAnalyser();
+    if (!an) { requestAnimationFrame(draw); return; }
+    const data = new Uint8Array(an.frequencyBinCount);
+    an.getByteFrequencyData(data);
+    const cx = w / 2, cy = h / 2;
+    const baseR = Math.min(w, h) * 0.31;
+    const bars = 64;
+    for (let i = 0; i < bars; i++) {
+      const v = data[Math.floor((i / bars) * (data.length * 0.55))] / 255;
+      const len = 8 + v * Math.min(w, h) * 0.11;
+      const a = (Math.PI * 2 * i) / bars - Math.PI / 2;
+      const x1 = cx + Math.cos(a) * baseR, y1 = cy + Math.sin(a) * baseR;
+      const x2 = cx + Math.cos(a) * (baseR + len), y2 = cy + Math.sin(a) * (baseR + len);
+      cctx.strokeStyle = 'rgba(232,203,143,' + (0.25 + v * 0.6) + ')';
+      cctx.lineWidth = Math.max(1.2, w / 260);
+      cctx.beginPath();
+      cctx.moveTo(x1, y1);
+      cctx.lineTo(x2, y2);
+      cctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+
+  /* ============ التشغيل ============ */
+  function boot() {
+    if (location.search.indexOf('shot') >= 0) document.body.classList.add('shot');
+    SA.setMasterVolume(settings.volume);
+    syncSettingsUI();
+    renderHome();
+    renderLib();
+    renderFavs();
+    renderMix();
+    renderSavedMixes();
+    updatePlayerUI();
+    draw();
+    /* استرجاع آخر جلسة عند الفتح */
+    if (settings.restore && lastSession.id) {
+      const s = byId(lastSession.id);
+      if (s && s.kind !== 'session') player.id = s.id;
+      updatePlayerUI();
+    }
+    /* hash routing مفيد للاختبار والروابط */
+    const h = (location.hash || '').replace('#', '');
+    if (h && $('#screen-' + h)) nav(h);
+  }
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState !== 'loading') boot();
+
+  /* إيقاف الصوت عند تصغير التطبيق لفترة طويلة غير مطلوب؛ نتركه يعمل */
+  window.addEventListener('pagehide', () => { try { SA.suspend(); } catch (e) {} });
+  window.addEventListener('pageshow', () => { try { SA.unsuspend(); } catch (e) {} });
+})();

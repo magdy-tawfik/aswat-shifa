@@ -1,0 +1,6 @@
+{
+  "appId": "com.magdy.aswat",
+  "appName": "صوت الصفاء",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
