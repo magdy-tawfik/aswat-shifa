@@ -322,6 +322,7 @@
       </button>
       <button class="btn-ghost" id="breathStop" hidden>إيقاف وحفظ الجلسة</button>
       <button class="btn-outline" id="breathDone" hidden>خلصت الحبس — كمّل</button>
+      <button class="btn-outline" id="guideOpen">شوف الرسمة: إزاي تعمل التمرين</button>
       <button class="btn-outline" id="breathEyes">وضع العينين مقفولة</button>
 
       <div class="card-block warn">
@@ -337,6 +338,49 @@
       </div>
     </div>
   </section>
+
+  <div class="guide" id="guide" hidden>
+    <div class="guide-card">
+      <div class="guide-top">
+        <h3 id="guideTitle">إزاي تعمل التمرين</h3>
+        <button class="icon-btn" id="guideClose" aria-label="تخطي">
+          <svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="guide-sub" id="guideSub"></p>
+
+      <div class="guide-fig">
+        <svg class="guide-svg" viewBox="0 0 250 195" aria-hidden="true">
+          <!-- رأس ورقبة وكتفين -->
+          <circle cx="78" cy="26" r="13" class="g-line"/>
+          <path d="M72 38 L72 50 M84 38 L84 50" class="g-line soft"/>
+          <!-- الجذع من الجنب -->
+          <path d="M58 54 C48 66 46 86 48 106 C50 126 55 143 61 151 L89 151 C95 143 100 126 102 106 C104 86 102 66 96 54 C86 48 68 48 58 54 Z" class="g-body"/>
+          <!-- الصدر -->
+          <ellipse id="gChest" cx="76" cy="80" rx="17" ry="14" class="g-chest"/>
+          <!-- البطن -->
+          <ellipse id="gBelly" cx="76" cy="120" rx="19" ry="20" class="g-belly"/>
+          <!-- سهم الشهيق (لفوق) -->
+          <g id="gIn" class="g-arrow">
+            <path d="M150 132 L150 84" class="g-aline"/>
+            <path d="M142 95 L150 82 L158 95" class="g-ahead"/>
+          </g>
+          <!-- سهم الزفير (لتحت) -->
+          <g id="gOut" class="g-arrow">
+            <path d="M150 84 L150 132" class="g-aline"/>
+            <path d="M142 121 L150 134 L158 121" class="g-ahead"/>
+          </g>
+          <text id="gPhase" x="150" y="158" class="g-txt">شهيق</text>
+          <text id="gSecs" x="150" y="178" class="g-txt-sm">4 ث</text>
+          <text id="gNote" x="150" y="66" class="g-txt-sm"></text>
+        </svg>
+      </div>
+
+      <div class="guide-steps" id="guideSteps"></div>
+      <button class="btn-gold btn-mix" id="guideGo">فهمت، ابدأ</button>
+      <button class="btn-ghost" id="guideSkip">تخطي الشرح</button>
+    </div>
+  </div>
 
   <div class="eyes-veil" id="eyesVeil" hidden>
     <div class="eyes-dot"></div>
@@ -392,7 +436,7 @@
         <div id="savedMixes" class="saved-mixes"></div>
       </div>
 
-      <p class="version">الإصدار 1.9 — يعمل بدون إنترنت</p>
+      <p class="version">الإصدار 1.10 — يعمل بدون إنترنت</p>
     </div>
   </section>
 

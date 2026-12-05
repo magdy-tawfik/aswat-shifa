@@ -525,3 +525,31 @@ body.shot .mandala{animation:none!important}
 .vm{flex:1;padding:9px 6px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
   color:var(--text);font-family:inherit;font-size:12px;cursor:pointer}
 .vm.active{border-color:var(--line-strong);background:rgba(232,203,143,.13);color:var(--gold-3)}
+
+/* ===== شاشة الشرح المتحرك قبل التمرين ===== */
+.guide{position:fixed;inset:0;z-index:95;background:linear-gradient(180deg,#01312f,#012220);
+  display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.guide[hidden]{display:none}
+.guide-card{width:100%;max-width:400px;background:rgba(2,44,42,.97);border:1px solid rgba(232,203,143,.26);
+  border-radius:22px;padding:15px 15px 13px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.guide-top{display:flex;align-items:center;justify-content:space-between}
+.guide-top h3{margin:0;font-size:16px;color:var(--gold);font-weight:600}
+.guide-sub{margin:3px 0 4px;font-size:11.5px;color:#9db6ae;line-height:1.7}
+.guide-fig{display:flex;justify-content:center;padding:2px 0 0}
+.guide-svg{width:100%;max-width:238px;height:auto}
+.g-line{fill:none;stroke:rgba(232,203,143,.55);stroke-width:2.4;stroke-linecap:round}
+.g-body{fill:rgba(6,74,68,.7);stroke:rgba(232,203,143,.32);stroke-width:1.6}
+.g-chest{fill:rgba(232,203,143,.18);transform-box:fill-box;transform-origin:50% 100%}
+.g-div{fill:none;stroke:rgba(232,203,143,.45);stroke-width:1.4;stroke-linecap:round;opacity:.7}
+.g-belly{fill:rgba(232,203,143,.30);stroke:rgba(232,203,143,.5);stroke-width:1.4;transform-box:fill-box;transform-origin:50% 100%}
+.g-arrow{opacity:0}
+.g-aline{stroke:var(--gold);stroke-width:2.6;stroke-linecap:round;fill:none}
+.g-ahead{stroke:var(--gold);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.g-txt{fill:var(--gold);font-size:13px;text-anchor:middle;font-family:inherit}
+.g-txt-sm{fill:#9db6ae;font-size:11px;text-anchor:middle;font-family:inherit}
+.guide-steps{margin:10px 0 12px;display:flex;flex-direction:column;gap:7px}
+.gstep{display:flex;gap:8px;font-size:12px;line-height:1.75;color:#cfe0d9}
+.gstep i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--gold);opacity:.75;margin-top:8px}
+.gstep b{color:var(--gold-3);font-weight:600}
+.guide .btn-ghost{margin-top:8px}
+.g-line.soft{opacity:.5}

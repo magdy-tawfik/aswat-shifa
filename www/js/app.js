@@ -1215,6 +1215,107 @@
     }).join('');
   }
 
+
+  /* ============ الشرح المتحرك: إزاي تعمل التمرين ============ */
+  const GUIDE_STEPS = {
+    box: [
+      '<b>شهيق</b> من الأنف 4 ثواني — البطن بتطلع لبره، والصدر بيفضل هادي.',
+      '<b>احبس</b> 4 ثواني من غير ما تشد كتافك.',
+      '<b>زفير</b> هادي من الفم 4 ثواني — البطن بترجع لتحت.',
+      '<b>احبس</b> 4 ثواني والرئتين فاضية، وبعدها كرر.'
+    ],
+    '478': [
+      '<b>شهيق</b> من الأنف 4 ثواني والبطن بتتوسع.',
+      '<b>احبس</b> 7 ثواني براحة.',
+      '<b>زفير</b> طويل من الفم 8 ثواني — أطول من الشهيق، وده اللي بيريّح.',
+      'مفيش حبس في الآخر — ابدأ الشهيق اللي بعده على طول.'
+    ],
+    '55': [
+      '<b>شهيق</b> 5 ثواني من الأنف والبطن بتتوسع.',
+      '<b>زفير</b> 5 ثواني من الفم.',
+      'من غير حبس — إيقاع متساوي زي الموجة.'
+    ],
+    wim: [
+      '<b>النفس السريع من البطن:</b> شهيق قوي من الأنف والبطن بتطلع لبره، وزفير مرتاح من الفم. 30 نفس ورا بعض من غير حبس بينهم.',
+      '<b>الحبس والرئتين فاضية:</b> بعد آخر زفير مفيش هوا في صدرك ولا بطنك — ده مش زي الحبس اللي بعد الشهيق، وبيطول مع التمرين من 30 لحد 90 ثانية.',
+      '<b>نفس الاسترداد:</b> نفس كبير من الأنف بيملا الصدر، وبعده حبس 15 ثانية، وبعدها زفير وترجع للجولة اللي بعدها (3 جولات).',
+      '<b>الفرق باختصار:</b> في النفس السريع بطنك هي اللي شغالة؛ وفي الحبس بطنك وصدرك فاضيين — مش بتشد، بس بتستنى.'
+    ]
+  };
+
+  function guidePlanFor(p) {
+    if (p.program) {
+      const pl = [];
+      for (let i = 0; i < 3; i++) pl.push({ d: 1.6, phase: 'fin' }, { d: 1.4, phase: 'fout' });
+      pl.push({ d: 3.5, phase: 'deep', note: 'الرئتين فاضية' });
+      pl.push({ d: 2.2, phase: 'in', note: 'نفس استرداد' }, { d: 2.2, phase: 'hold', note: 'احبس 15 ث' }, { d: 2.2, phase: 'out' });
+      return pl;
+    }
+    const out = [];
+    for (let i = 0; i < 2; i++) p.steps.forEach((st) => out.push({ d: Math.min(st.d, 6), phase: st.phase }));
+    return out;
+  }
+
+  let guideRAF = 0, guideStartAfter = false;
+
+  function closeGuide() {
+    $('#guide').hidden = true;
+    cancelAnimationFrame(guideRAF);
+    guideRAF = 0;
+  }
+
+  function openGuide(willStart) {
+    const p = breathPattern();
+    guideStartAfter = !!willStart;
+    $('#guideSub').textContent = p.name + ' — ' + p.desc;
+    let bullets = GUIDE_STEPS[p.id];
+    if (!bullets) {
+      bullets = p.steps.map((st) => '<b>' + (PHASE_AR[st.phase] || '') + '</b> ' + arNum(st.d) + ' ثواني.');
+      bullets.push('الشهيق من الأنف والزفير من الفم، والبطن هي اللي بتتحرك مش الكتاف.');
+    }
+    $('#guideSteps').innerHTML = bullets.map((b) => '<div class="gstep"><i></i><span>' + b + '</span></div>').join('');
+    $('#guideGo').textContent = guideStartAfter ? 'فهمت، ابدأ' : 'تمام';
+    $('#guideSkip').hidden = !guideStartAfter;
+    $('#guide').hidden = false;
+    startGuideLoop(p);
+  }
+
+  function startGuideLoop(p) {
+    cancelAnimationFrame(guideRAF);
+    const plan = guidePlanFor(p);
+    let acc = 0;
+    const segs = plan.map((sg) => { const o = { d: sg.d, phase: sg.phase, note: sg.note || '', from: acc }; acc += sg.d; return o; });
+    const total = acc;
+    const t0 = performance.now();
+    const belly = $('#gBelly'), chest = $('#gChest'), inA = $('#gIn'), outA = $('#gOut');
+    const phEl = $('#gPhase'), secEl = $('#gSecs'), noteEl = $('#gNote');
+    const ease = (x) => x * x * (3 - 2 * x);
+    function frame() {
+      if ($('#guide').hidden) { guideRAF = 0; return; }
+      const el = ((performance.now() - t0) / 1000) % total;
+      let seg = segs[segs.length - 1];
+      for (let i = 0; i < segs.length; i++) { if (el < segs[i].from + segs[i].d) { seg = segs[i]; break; } }
+      const pr = Math.min(1, Math.max(0, (el - seg.from) / seg.d));
+      let v;
+      if (seg.phase === 'in' || seg.phase === 'fin') v = ease(pr);
+      else if (seg.phase === 'out' || seg.phase === 'fout') v = 1 - ease(pr);
+      else v = seg.phase === 'hold' ? 1 : 0;
+      belly.style.transform = 'scale(' + (1 + 0.2 * v).toFixed(3) + ',' + (1 + 0.12 * v).toFixed(3) + ')';
+      chest.style.transform = 'translateY(' + (-5 * v).toFixed(2) + 'px) scale(' + (1 + 0.07 * v).toFixed(3) + ')';
+      const inOn = seg.phase === 'in' || seg.phase === 'fin';
+      const outOn = seg.phase === 'out' || seg.phase === 'fout';
+      inA.style.opacity = inOn ? '0.92' : '0';
+      outA.style.opacity = outOn ? '0.92' : '0';
+      inA.style.transform = inOn ? 'translateY(' + (6 - 10 * pr).toFixed(2) + 'px)' : '';
+      outA.style.transform = outOn ? 'translateY(' + (-6 + 10 * pr).toFixed(2) + 'px)' : '';
+      phEl.textContent = PHASE_AR[seg.phase] || '';
+      secEl.textContent = arNum(Math.max(1, Math.ceil(seg.d - pr * seg.d))) + ' ث';
+      noteEl.textContent = seg.note;
+      guideRAF = requestAnimationFrame(frame);
+    }
+    frame();
+  }
+
   function breathStageSteps(stage) {
     const p = breathPattern();
     if (!p.program) return { steps: p.steps, cycles: 0 };
@@ -1452,6 +1553,10 @@
     }
     startBreathStage(2);
   });
+  $('#guideOpen').addEventListener('click', () => openGuide(false));
+  $('#guideGo').addEventListener('click', () => { const st = guideStartAfter; closeGuide(); if (st) startBreath(); });
+  $('#guideSkip').addEventListener('click', () => { closeGuide(); startBreath(); });
+  $('#guideClose').addEventListener('click', () => { const st = guideStartAfter; closeGuide(); if (st) startBreath(); });
   $('#voiceModes').addEventListener('click', (e) => {
     const b = e.target.closest('[data-vm]');
     if (!b) return;
@@ -1465,7 +1570,7 @@
   el.sheetBody.addEventListener('click', (e) => {
     if (!e.target.closest('[data-breathstart]')) return;
     closeSheet();
-    startBreath();
+    openGuide(true);
   });
 
   /* ============ الرسم الموجي ============ */
