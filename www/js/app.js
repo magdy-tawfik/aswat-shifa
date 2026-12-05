@@ -245,10 +245,12 @@
   function toast(msg) {
     el.toast.textContent = msg;
     el.toast.hidden = false;
+    document.body.classList.add('toast-on');
     requestAnimationFrame(() => el.toast.classList.add('show'));
     clearTimeout(toast._t);
     toast._t = setTimeout(() => {
       el.toast.classList.remove('show');
+      document.body.classList.remove('toast-on');
       setTimeout(() => { el.toast.hidden = true; }, 260);
     }, 2200);
   }
@@ -627,10 +629,12 @@
     el.sheetBody.innerHTML = html;
     el.sheet.hidden = false;
     el.backdrop.hidden = false;
+    document.body.classList.add('sheet-open');
   }
   function closeSheet() {
     el.sheet.hidden = true;
     el.backdrop.hidden = true;
+    document.body.classList.remove('sheet-open');
   }
   $('#sheetClose').addEventListener('click', closeSheet);
   el.backdrop.addEventListener('click', closeSheet);

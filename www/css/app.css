@@ -559,3 +559,9 @@ body.shot .mandala{animation:none!important}
 
 .guide-svg.drawn .g-body{fill-opacity:.7}
 .guide-svg.drawn .g-chest,.guide-svg.drawn .g-belly{opacity:1}
+
+/* التوست ما يغطّيش المحتوى: مساحة تحت الكروت + مكان مختلف والشيت مفتوح */
+body.toast-on .scroll-body{padding-bottom:calc(var(--tab-h) + 96px)}
+body.sheet-open .toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 14px);
+  transform:translateX(-50%) translateY(-8px)}
+body.sheet-open .toast.show{transform:translateX(-50%) translateY(0)}
