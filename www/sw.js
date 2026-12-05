@@ -1,7 +1,7 @@
-const CACHE = 'sawt-as-safa-v14';
+const CACHE = 'sawt-as-safa-v15';
 const ASSETS = [
   './', './index.html', './css/app.css', './css/fonts.css',
-  './js/audio.js', './js/app.js', './js/media.js', './js/vendor/tonal.min.js', './manifest.webmanifest',
+  './js/audio.js', './js/app.js', './js/media.js', './js/vendor/tonal.min.js', './js/vendor/rive.js', './js/vendor/rive.wasm', './js/vendor/breath-torso.riv', './manifest.webmanifest',
   './fonts/tajawal-400.woff2', './fonts/tajawal-500.woff2',
   './fonts/tajawal-700.woff2', './fonts/tajawal-800.woff2',
   './audio/rain.ogg', './audio/stream.ogg', './audio/storm.ogg',

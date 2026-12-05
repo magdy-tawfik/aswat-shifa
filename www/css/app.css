@@ -535,8 +535,15 @@ body.shot .mandala{animation:none!important}
 .guide-top{display:flex;align-items:center;justify-content:space-between}
 .guide-top h3{margin:0;font-size:16px;color:var(--gold);font-weight:600}
 .guide-sub{margin:3px 0 4px;font-size:11.5px;color:#9db6ae;line-height:1.7}
-.guide-fig{display:flex;justify-content:center;padding:2px 0 0}
-.guide-svg{width:100%;max-width:238px;height:auto}
+.guide-fig{display:flex;align-items:center;justify-content:center;gap:2px;padding:2px 0 0;min-height:212px}
+.guide-rive{width:170px;height:212px;flex:0 0 auto;opacity:0;transition:opacity .55s ease}
+.guide-rive.on{opacity:1}
+.guide-rive canvas{width:100%;height:100%;display:block}
+.guide-side{display:flex;flex-direction:column;align-items:center;gap:2px;width:96px}
+.guide-arrows{width:44px;height:92px}
+.g-phase{color:var(--gold);font-size:14px;font-weight:700;line-height:1.35}
+.g-secs{color:#9db6ae;font-size:12px;line-height:1.35}
+.g-note{color:#9db6ae;font-size:10.5px;text-align:center;min-height:13px;line-height:1.45}
 .g-line{fill:none;stroke:rgba(232,203,143,.55);stroke-width:2.4;stroke-linecap:round}
 .g-body{fill:rgba(6,74,68,.7);fill-opacity:0;stroke:rgba(232,203,143,.32);stroke-width:1.6;transition:fill-opacity .5s ease}
 .g-chest{fill:rgba(232,203,143,.18);transform-box:fill-box;transform-origin:50% 100%;opacity:0;transition:opacity .5s ease}

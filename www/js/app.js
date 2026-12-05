@@ -306,7 +306,7 @@
     if (body) body.scrollTop = 0;
     if (name === 'mixer') renderMix();
     if (name === 'favorites') renderFavs();
-    if (name === 'breath') { renderBreathPatterns(); renderBreathHistory(); renderVoiceModes(); }
+    if (name === 'breath') { renderBreathPatterns(); renderBreathHistory(); renderVoiceModes(); mountGuideRive(); }
   }
   function back() {
     stack.pop();
@@ -1289,9 +1289,54 @@
   }
 
   let guideRAF = 0, guideStartAfter = false;
-  const BELLY_FLAT = 'M52 96 C50 112 52 132 60 144 C66 150 74 150 82 148 C92 144 98 132 100 118 C102 104 100 96 100 96 Z';
-  const BELLY_FULL = 'M50 96 C44 114 46 136 56 148 C64 156 76 156 86 152 C98 146 106 132 108 116 C110 100 102 96 102 96 Z';
-  let bellyMorph = null, guideVivus = null;
+
+  // ---- الرسمة المتحركة: جذع Rive بيتنفس (progress من 0 لـ100) ----
+  let riveInst = null, riveInput = null, riveMountedAt = 0, riveState = 'idle';
+  function mountGuideRive() {
+    if (riveState !== 'idle') return;
+    const canvas = document.getElementById('guideRiveCanvas');
+    if (!canvas) return;
+    riveState = 'loading';
+    const start = function () {
+      if (!window.rive) { riveState = 'failed'; return; }
+      riveMountedAt = performance.now();
+      try {
+        riveInst = new window.rive.Rive({
+        src: 'js/vendor/breath-torso.riv',
+        canvas: canvas,
+        autoplay: true,
+        stateMachines: 'Breath',
+        layout: new window.rive.Layout({ fit: 'contain', alignment: 'center' }),
+        onLoad: function () {
+          const sm = riveInst.stateMachineInputs('Breath') || [];
+          riveInput = sm.filter(function (i) { return i.name === 'progress'; })[0] || null;
+          riveState = 'ready';
+        },
+          onLoadError: function () { riveState = 'failed'; }
+        });
+      } catch (e) { riveState = 'failed'; }
+    };
+    if (window.rive) { start(); return; }
+    const s = document.createElement('script');
+    s.src = 'js/vendor/rive.js';
+    s.onload = start;
+    s.onerror = function () { riveState = 'failed'; };
+    document.head.appendChild(s);
+  }
+  function setGuideProgress(v) {
+    if (riveInput) riveInput.value = Math.max(0, Math.min(1, v)) * 100;
+  }
+  function revealGuideRive() {
+    const wrap = document.getElementById('guideRive');
+    if (!wrap) return;
+    let tries = 0;
+    const tick = function () {
+      if (riveState === 'ready' && performance.now() - riveMountedAt > 2800) { wrap.classList.add('on'); return; }
+      if (riveState === 'failed' || tries++ > 50) return;
+      setTimeout(tick, 200);
+    };
+    tick();
+  }
 
   function closeGuide() {
     $('#guide').hidden = true;
@@ -1312,22 +1357,9 @@
     $('#guideGo').textContent = guideStartAfter ? 'فهمت، ابدأ' : 'تمام';
     $('#guideSkip').hidden = !guideStartAfter;
     $('#guide').hidden = false;
-    const svg = $('#guideSvg');
-    svg.classList.remove('drawn');
-    $('#gBelly').setAttribute('d', BELLY_FLAT);
-    if (guideVivus) { try { guideVivus.destroy(); } catch (e) {} guideVivus = null; }
-    const begin = () => { svg.classList.add('drawn'); startGuideLoop(p); };
-    if (window.Vivus) {
-      try {
-        guideVivus = new window.Vivus('guideSvg', {
-          type: 'oneByOne', duration: 950, start: 'autoplay',
-          pathTimingFunction: window.BezierEasing ? window.BezierEasing(0.3, 0, 0.2, 1) : undefined
-        });
-        guideVivus.setCallback(() => setTimeout(begin, 280));
-      } catch (e) { begin(); }
-    } else {
-      begin();
-    }
+    mountGuideRive();
+    revealGuideRive();
+    setTimeout(() => { if (!$('#guide').hidden) startGuideLoop(p); }, 260);
   }
 
   function startGuideLoop(p) {
@@ -1337,14 +1369,11 @@
     const segs = plan.map((sg) => { const o = { d: sg.d, phase: sg.phase, note: sg.note || '', from: acc }; acc += sg.d; return o; });
     const total = acc;
     const t0 = performance.now();
-    const belly = $('#gBelly'), chest = $('#gChest'), inA = $('#gIn'), outA = $('#gOut');
+    const inA = $('#gIn'), outA = $('#gOut');
     const phEl = $('#gPhase'), secEl = $('#gSecs'), noteEl = $('#gNote');
     const smooth = (x) => x * x * (3 - 2 * x);
     const ease = window.BezierEasing ? window.BezierEasing(0.45, 0, 0.22, 1) : smooth;
     const easeOut = window.BezierEasing ? window.BezierEasing(0.38, 0, 0.25, 1) : smooth;
-    if (window.flubber && !bellyMorph) {
-      try { bellyMorph = window.flubber.interpolate(BELLY_FLAT, BELLY_FULL, { maxSegmentLength: 2 }); } catch (e) { bellyMorph = null; }
-    }
     function frame() {
       if ($('#guide').hidden) { guideRAF = 0; return; }
       const el = ((performance.now() - t0) / 1000) % total;
@@ -1356,19 +1385,17 @@
       else if (seg.phase === 'out' || seg.phase === 'fout') v = 1 - easeOut(pr);
       else v = seg.phase === 'hold' ? 1 : 0;
       const vv = Math.max(0, Math.min(1, v));
-      if (bellyMorph) {
-        belly.style.transform = '';
-        belly.setAttribute('d', bellyMorph(vv));
-      } else {
-        belly.style.transform = 'scale(' + (1 + 0.2 * vv).toFixed(3) + ',' + (1 + 0.12 * vv).toFixed(3) + ')';
-      }
-      chest.style.transform = 'translateY(' + (-5 * v).toFixed(2) + 'px) scale(' + (1 + 0.07 * v).toFixed(3) + ')';
+      setGuideProgress(vv);
       const inOn = seg.phase === 'in' || seg.phase === 'fin';
       const outOn = seg.phase === 'out' || seg.phase === 'fout';
-      inA.style.opacity = inOn ? '0.92' : '0';
-      outA.style.opacity = outOn ? '0.92' : '0';
-      inA.style.transform = inOn ? 'translateY(' + (6 - 10 * pr).toFixed(2) + 'px)' : '';
-      outA.style.transform = outOn ? 'translateY(' + (-6 + 10 * pr).toFixed(2) + 'px)' : '';
+      if (inA) {
+        inA.style.opacity = inOn ? '0.92' : '0';
+        inA.style.transform = inOn ? 'translateY(' + (6 - 10 * pr).toFixed(2) + 'px)' : '';
+      }
+      if (outA) {
+        outA.style.opacity = outOn ? '0.92' : '0';
+        outA.style.transform = outOn ? 'translateY(' + (-6 + 10 * pr).toFixed(2) + 'px)' : '';
+      }
       phEl.textContent = PHASE_AR[seg.phase] || '';
       secEl.textContent = arNum(Math.max(1, Math.ceil(seg.d - pr * seg.d))) + ' ث';
       noteEl.textContent = seg.note;

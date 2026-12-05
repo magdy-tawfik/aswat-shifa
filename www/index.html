@@ -354,30 +354,24 @@
       <p class="guide-sub" id="guideSub"></p>
 
       <div class="guide-fig">
-        <svg class="guide-svg" id="guideSvg" viewBox="0 0 250 195" aria-hidden="true">
-          <!-- رأس ورقبة وكتفين -->
-          <path d="M91 26 A13 13 0 1 1 65 26 A13 13 0 1 1 91 26 Z" class="g-line"/>
-          <path d="M72 38 L72 50 M84 38 L84 50" class="g-line soft"/>
-          <!-- الجذع من الجنب -->
-          <path d="M58 54 C48 66 46 86 48 106 C50 126 55 143 61 151 L89 151 C95 143 100 126 102 106 C104 86 102 66 96 54 C86 48 68 48 58 54 Z" class="g-body"/>
-          <!-- الصدر -->
-          <ellipse id="gChest" cx="76" cy="80" rx="17" ry="14" class="g-chest"/>
-          <!-- البطن -->
-          <path id="gBelly" d="M52 96 C50 112 52 132 60 144 C66 150 74 150 82 148 C92 144 98 132 100 118 C102 104 100 96 100 96 Z" class="g-belly"/>
-          <!-- سهم الشهيق (لفوق) -->
-          <g id="gIn" class="g-arrow">
-            <path d="M150 132 L150 84" class="g-aline"/>
-            <path d="M142 95 L150 82 L158 95" class="g-ahead"/>
-          </g>
-          <!-- سهم الزفير (لتحت) -->
-          <g id="gOut" class="g-arrow">
-            <path d="M150 84 L150 132" class="g-aline"/>
-            <path d="M142 121 L150 134 L158 121" class="g-ahead"/>
-          </g>
-          <text id="gPhase" x="150" y="158" class="g-txt">شهيق</text>
-          <text id="gSecs" x="150" y="178" class="g-txt-sm">4 ث</text>
-          <text id="gNote" x="150" y="66" class="g-txt-sm"></text>
-        </svg>
+        <div class="guide-rive" id="guideRive">
+          <canvas id="guideRiveCanvas" width="340" height="420" aria-hidden="true"></canvas>
+        </div>
+        <div class="guide-side">
+          <svg class="guide-arrows" viewBox="0 0 44 96" aria-hidden="true">
+            <g id="gIn" class="g-arrow">
+              <path d="M22 86 L22 20" class="g-aline"/>
+              <path d="M13 32 L22 18 L31 32" class="g-ahead"/>
+            </g>
+            <g id="gOut" class="g-arrow">
+              <path d="M22 18 L22 86" class="g-aline"/>
+              <path d="M13 74 L22 88 L31 74" class="g-ahead"/>
+            </g>
+          </svg>
+          <div class="g-phase" id="gPhase">شهيق</div>
+          <div class="g-secs" id="gSecs">4 ث</div>
+          <div class="g-note" id="gNote"></div>
+        </div>
       </div>
 
       <div class="guide-steps" id="guideSteps"></div>
