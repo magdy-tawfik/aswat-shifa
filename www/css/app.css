@@ -537,8 +537,8 @@ body.shot .mandala{animation:none!important}
 .guide-top{display:flex;align-items:center;justify-content:space-between}
 .guide-top h3{margin:0;font-size:16px;color:var(--gold);font-weight:600}
 .guide-sub{margin:3px 0 4px;font-size:11.5px;color:#9db6ae;line-height:1.7}
-.guide-fig{display:flex;align-items:center;justify-content:center;gap:2px;padding:2px 0 0;min-height:212px}
-.guide-rive{width:170px;height:212px;flex:0 0 auto;opacity:0;transition:opacity .55s ease}
+.guide-fig{display:flex;align-items:center;justify-content:center;gap:2px;padding:2px 0 0;min-height:216px}
+.guide-rive{width:154px;height:216px;flex:0 0 auto;opacity:0;transition:opacity .55s ease}
 .guide-rive.on{opacity:1}
 .guide-rive canvas{width:100%;height:100%;display:block}
 .guide-side{display:flex;flex-direction:column;align-items:center;gap:2px;width:96px}
@@ -608,6 +608,6 @@ body[data-screen="breath"] .toast{
 
 /* شاشات قصيرة: الرسمة تصغر شوية عشان زرار «تمام» يفضل فوق الشريط من غير سكرول */
 @media (max-height:800px){
-  .guide-fig{min-height:188px}
-  .guide-rive{width:150px;height:188px}
+  .guide-fig{min-height:194px}
+  .guide-rive{width:138px;height:194px}
 }

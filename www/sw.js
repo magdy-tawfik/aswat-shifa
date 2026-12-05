@@ -1,4 +1,4 @@
-const CACHE = 'sawt-as-safa-v16';
+const CACHE = 'sawt-as-safa-v17';
 const ASSETS = [
   './', './index.html', './css/app.css', './css/fonts.css',
   './js/audio.js', './js/app.js', './js/media.js', './js/vendor/tonal.min.js', './js/vendor/rive.js', './js/vendor/rive.wasm', './js/vendor/breath-torso.riv', './manifest.webmanifest',
