@@ -350,16 +350,16 @@
       <p class="guide-sub" id="guideSub"></p>
 
       <div class="guide-fig">
-        <svg class="guide-svg" viewBox="0 0 250 195" aria-hidden="true">
+        <svg class="guide-svg" id="guideSvg" viewBox="0 0 250 195" aria-hidden="true">
           <!-- رأس ورقبة وكتفين -->
-          <circle cx="78" cy="26" r="13" class="g-line"/>
+          <path d="M91 26 A13 13 0 1 1 65 26 A13 13 0 1 1 91 26 Z" class="g-line"/>
           <path d="M72 38 L72 50 M84 38 L84 50" class="g-line soft"/>
           <!-- الجذع من الجنب -->
           <path d="M58 54 C48 66 46 86 48 106 C50 126 55 143 61 151 L89 151 C95 143 100 126 102 106 C104 86 102 66 96 54 C86 48 68 48 58 54 Z" class="g-body"/>
           <!-- الصدر -->
           <ellipse id="gChest" cx="76" cy="80" rx="17" ry="14" class="g-chest"/>
           <!-- البطن -->
-          <ellipse id="gBelly" cx="76" cy="120" rx="19" ry="20" class="g-belly"/>
+          <path id="gBelly" d="M52 96 C50 112 52 132 60 144 C66 150 74 150 82 148 C92 144 98 132 100 118 C102 104 100 96 100 96 Z" class="g-belly"/>
           <!-- سهم الشهيق (لفوق) -->
           <g id="gIn" class="g-arrow">
             <path d="M150 132 L150 84" class="g-aline"/>
@@ -436,7 +436,7 @@
         <div id="savedMixes" class="saved-mixes"></div>
       </div>
 
-      <p class="version">الإصدار 1.10 — يعمل بدون إنترنت</p>
+      <p class="version">الإصدار 1.11 — يعمل بدون إنترنت</p>
     </div>
   </section>
 
@@ -479,6 +479,9 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="js/vendor/tonal.min.js"></script>
+<script src="js/vendor/bezier-easing.min.js"></script>
+<script src="js/vendor/flubber.min.js"></script>
+<script src="js/vendor/vivus.min.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/media.js"></script>
 <script src="js/app.js"></script>

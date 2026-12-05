@@ -16,3 +16,8 @@
 
 كل باقي الأصوات في التطبيق (الترددات، النبضات، الطبيعة، الموسيقى، الأوعية) مولّدة رياضيًا
 داخل التطبيق بـWeb Audio، ومفيش أي ملف صوتي غير الملفات التلاتة اللي فوق.
+
+## مكتبات JavaScript مضمَّنة (vendor)
+- **flubber** — morph بين مسارات SVG. MIT. https://github.com/veltman/flubber (v0.4.2)
+- **bezier-easing** — منحنيات تسهيل cubic-bezier. MIT. https://github.com/gre/bezier-easing (v2.1.0)
+- **vivus** — رسم الخطوط تدريجيًا. MIT. https://github.com/maxwellito/vivus (v0.4.6)

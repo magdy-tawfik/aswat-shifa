@@ -207,7 +207,8 @@
     mix: 'sawt.mix.v1',
     mixes: 'sawt.mixes.v1',
     breath: 'sawt.breath.v1',
-    holds: 'sawt.holds.v1'
+    holds: 'sawt.holds.v1',
+    rest: 'sawt.rest.v1'
   };
   const readJSON = (k, d) => {
     try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; }
@@ -1140,6 +1141,7 @@
   function streakInfo() {
     const done = {};
     breathHistory.forEach((h) => { done[dayKey(h.at)] = true; });
+    restDays.forEach((k) => { done[k] = true; });
     const DAY = 86400000;
     let streak = 0;
     let misses = 0;
@@ -1157,15 +1159,19 @@
   function renderBreathStreak() {
     const box = $('#breathStreak');
     if (!box) return;
-    const done = {};
+    const done = {}, rest = {};
     breathHistory.forEach((h) => { done[dayKey(h.at)] = true; });
+    restDays.forEach((k) => { rest[k] = true; done[k] = true; });
     const DAY = 86400000;
     let dots = '';
     for (let i = 6; i >= 0; i--) {
       const k = dayKey(Date.now() - i * DAY);
-      dots += '<i class="sdot' + (done[k] ? ' on' : '') + '"></i>';
+      dots += '<i class="sdot' + (rest[k] ? ' rest' : (done[k] ? ' on' : '')) + '"></i>';
     }
-    box.innerHTML = '<div class="streak-top"><b>' + streakInfo() + '</b><span>يوم متواصل</span></div><div class="streak-dots">' + dots + '</div>';
+    const canRest = !done[dayKey(Date.now())];
+    box.innerHTML = '<div class="streak-top"><b>' + arNum(streakInfo()) + '</b><span>يوم متواصل</span></div>'
+      + '<div class="streak-dots">' + dots + '</div>'
+      + (canRest ? '<button class="rest-btn" id="restBtn">أخدت يوم راحة النهاردة</button>' : '');
   }
 
   const PHASE_HINT = {
@@ -1180,6 +1186,7 @@
   };
   const breath = { id: 'box', running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holds: [] };
   let breathHistory = readJSON(LS.breath, []);
+  let restDays = readJSON(LS.rest, []);
 
   function breathPattern() { return BREATH.find((p) => p.id === breath.id) || BREATH[0]; }
 
@@ -1257,6 +1264,9 @@
   }
 
   let guideRAF = 0, guideStartAfter = false;
+  const BELLY_FLAT = 'M52 96 C50 112 52 132 60 144 C66 150 74 150 82 148 C92 144 98 132 100 118 C102 104 100 96 100 96 Z';
+  const BELLY_FULL = 'M50 96 C44 114 46 136 56 148 C64 156 76 156 86 152 C98 146 106 132 108 116 C110 100 102 96 102 96 Z';
+  let bellyMorph = null, guideVivus = null;
 
   function closeGuide() {
     $('#guide').hidden = true;
@@ -1277,7 +1287,22 @@
     $('#guideGo').textContent = guideStartAfter ? 'فهمت، ابدأ' : 'تمام';
     $('#guideSkip').hidden = !guideStartAfter;
     $('#guide').hidden = false;
-    startGuideLoop(p);
+    const svg = $('#guideSvg');
+    svg.classList.remove('drawn');
+    $('#gBelly').setAttribute('d', BELLY_FLAT);
+    if (guideVivus) { try { guideVivus.destroy(); } catch (e) {} guideVivus = null; }
+    const begin = () => { svg.classList.add('drawn'); startGuideLoop(p); };
+    if (window.Vivus) {
+      try {
+        guideVivus = new window.Vivus('guideSvg', {
+          type: 'oneByOne', duration: 950, start: 'autoplay',
+          pathTimingFunction: window.BezierEasing ? window.BezierEasing(0.3, 0, 0.2, 1) : undefined
+        });
+        guideVivus.setCallback(() => setTimeout(begin, 280));
+      } catch (e) { begin(); }
+    } else {
+      begin();
+    }
   }
 
   function startGuideLoop(p) {
@@ -1289,7 +1314,12 @@
     const t0 = performance.now();
     const belly = $('#gBelly'), chest = $('#gChest'), inA = $('#gIn'), outA = $('#gOut');
     const phEl = $('#gPhase'), secEl = $('#gSecs'), noteEl = $('#gNote');
-    const ease = (x) => x * x * (3 - 2 * x);
+    const smooth = (x) => x * x * (3 - 2 * x);
+    const ease = window.BezierEasing ? window.BezierEasing(0.45, 0, 0.22, 1) : smooth;
+    const easeOut = window.BezierEasing ? window.BezierEasing(0.38, 0, 0.25, 1) : smooth;
+    if (window.flubber && !bellyMorph) {
+      try { bellyMorph = window.flubber.interpolate(BELLY_FLAT, BELLY_FULL, { maxSegmentLength: 2 }); } catch (e) { bellyMorph = null; }
+    }
     function frame() {
       if ($('#guide').hidden) { guideRAF = 0; return; }
       const el = ((performance.now() - t0) / 1000) % total;
@@ -1298,9 +1328,15 @@
       const pr = Math.min(1, Math.max(0, (el - seg.from) / seg.d));
       let v;
       if (seg.phase === 'in' || seg.phase === 'fin') v = ease(pr);
-      else if (seg.phase === 'out' || seg.phase === 'fout') v = 1 - ease(pr);
+      else if (seg.phase === 'out' || seg.phase === 'fout') v = 1 - easeOut(pr);
       else v = seg.phase === 'hold' ? 1 : 0;
-      belly.style.transform = 'scale(' + (1 + 0.2 * v).toFixed(3) + ',' + (1 + 0.12 * v).toFixed(3) + ')';
+      const vv = Math.max(0, Math.min(1, v));
+      if (bellyMorph) {
+        belly.style.transform = '';
+        belly.setAttribute('d', bellyMorph(vv));
+      } else {
+        belly.style.transform = 'scale(' + (1 + 0.2 * vv).toFixed(3) + ',' + (1 + 0.12 * vv).toFixed(3) + ')';
+      }
       chest.style.transform = 'translateY(' + (-5 * v).toFixed(2) + 'px) scale(' + (1 + 0.07 * v).toFixed(3) + ')';
       const inOn = seg.phase === 'in' || seg.phase === 'fin';
       const outOn = seg.phase === 'out' || seg.phase === 'fout';
@@ -1418,6 +1454,18 @@
       writeJSON(LS.breath, breathHistory);
       renderBreathHistory();
       toast('الجلسة اتحفظت — ' + arNum(breath.breaths) + ' نفس');
+      const holdsTxt = breath.holds.length
+        ? '<div class="gstep"><i></i><span>مدة الحبس: ' + breath.holds.map((x) => arNum(x) + ' ث').join(' · ') + '</span></div>'
+        : '';
+      openSheet('خلصت الجلسة', `
+        <div class="guide-steps" style="margin-top:2px">
+          <div class="gstep"><i></i><span><b>${breathPattern().name}</b></span></div>
+          <div class="gstep"><i></i><span>${arNum(breath.breaths)} نفس في ${fmt(sec)}</span></div>
+          ${holdsTxt}
+          <div class="gstep"><i></i><span>سلسلتك بقت ${arNum(streakInfo())} يوم متواصل</span></div>
+        </div>
+        <p style="font-size:11.5px;color:#9db6ae;line-height:1.7;margin:0 0 10px">خلي نفسك هادي دقيقة قبل ما تقوم.</p>
+        <button class="opt" data-sumclose="1"><span>تم</span><span class="chev">‹</span></button>`);
     }
     $('#breathStart').hidden = false;
     $('#breathStop').hidden = true;
@@ -1552,6 +1600,18 @@
       writeJSON(LS.holds, prev.slice(0, 20));
     }
     startBreathStage(2);
+  });
+  $('#breathStreak').addEventListener('click', (e) => {
+    if (!e.target.closest('#restBtn')) return;
+    const k = dayKey(Date.now());
+    if (restDays.indexOf(k) < 0) restDays.unshift(k);
+    restDays = restDays.slice(0, 120);
+    writeJSON(LS.rest, restDays);
+    renderBreathStreak();
+    toast('اتسجّل يوم راحة — السلسلة مش هتتكسر');
+  });
+  el.sheetBody.addEventListener('click', (e) => {
+    if (e.target.closest('[data-sumclose]')) closeSheet();
   });
   $('#guideOpen').addEventListener('click', () => openGuide(false));
   $('#guideGo').addEventListener('click', () => { const st = guideStartAfter; closeGuide(); if (st) startBreath(); });
