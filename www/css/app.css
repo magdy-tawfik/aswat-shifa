@@ -472,3 +472,50 @@ body.no-motion .mandala,body.no-motion .orb.playing .orb-ring{animation:none!imp
 /* وضع لقطات الشاشة: بدون انتقالات */
 body.shot .screen{transition:none!important}
 body.shot .mandala{animation:none!important}
+
+/* ============ تنفس وتأمل ============ */
+.btn-gold[hidden],.btn-ghost[hidden],.btn-outline[hidden]{display:none!important}
+.breath-stage{position:relative;height:250px;display:flex;align-items:center;justify-content:center;margin:2px 0 6px}
+.breath-ring{position:absolute;width:232px;height:232px;border-radius:50%;border:1px solid var(--line);opacity:.75}
+.breath-ring::after{content:"";position:absolute;inset:22px;border-radius:50%;border:1px solid rgba(230,201,140,.12)}
+.breath-orb{
+  position:absolute;width:210px;height:210px;border-radius:50%;
+  background:radial-gradient(circle at 34% 28%,rgba(232,203,143,.5),rgba(9,84,77,.92) 58%,rgba(0,40,44,.96));
+  box-shadow:0 0 46px rgba(232,203,143,.16),inset 0 0 34px rgba(1,49,47,.65);
+  transform:scale(.6);will-change:transform;
+}
+.breath-mid{position:relative;z-index:2;text-align:center;pointer-events:none}
+.breath-phase{font-size:19px;color:var(--gold-3);letter-spacing:.5px}
+.breath-sec{margin-top:4px;font-size:12px;color:var(--muted)}
+.breath-stats{display:flex;gap:10px;margin:0 0 14px}
+.breath-stats>div{flex:1;padding:10px 12px;border-radius:16px;text-align:center;background:var(--panel);border:1px solid var(--line)}
+.breath-stats b{display:block;font-size:19px;color:var(--gold);font-weight:600}
+.breath-stats small{font-size:11px;color:var(--muted)}
+.breath-patterns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.bp{display:block;text-align:right;padding:12px 14px;border-radius:16px;cursor:pointer;font-family:inherit;
+  background:var(--panel);border:1px solid var(--line);color:var(--text)}
+.bp b{display:block;font-size:13.5px;font-weight:600}
+.bp small{display:block;margin-top:3px;font-size:10.5px;color:var(--muted);line-height:1.5}
+.bp.active{border-color:var(--line-strong);background:rgba(232,203,143,.13)}
+.bp.active b{color:var(--gold-3)}
+.breath-hint{margin-top:6px;font-size:11.5px;color:#9db6ae;min-height:14px}
+.breath-stage-label{text-align:center;font-size:12px;color:var(--gold-2);margin:-2px 0 10px;min-height:14px}
+
+/* وضع العينين مقفولة */
+.eyes-veil{position:fixed;inset:0;z-index:90;background:#011a1a;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;text-align:center;padding:30px}
+.eyes-veil[hidden]{display:none}
+.eyes-veil p{color:var(--gold-3);font-size:16px;margin:0}
+.eyes-veil small{color:#5d7a73;font-size:11.5px;max-width:260px;line-height:1.8}
+.eyes-dot{width:16px;height:16px;border-radius:50%;background:var(--gold);opacity:.35;
+  animation:eyesPulse 6s ease-in-out infinite}
+@keyframes eyesPulse{0%,100%{transform:scale(.8);opacity:.2}50%{transform:scale(1.25);opacity:.5}}
+
+/* السلسلة */
+.streak-box{margin:8px 0 10px}
+.streak-top{display:flex;align-items:baseline;gap:6px}
+.streak-top b{font-size:22px;color:var(--gold)}
+.streak-top span{font-size:11.5px;color:var(--muted)}
+.streak-dots{display:flex;gap:6px;margin-top:8px}
+.sdot{width:100%;height:6px;border-radius:99px;background:rgba(255,255,255,.09)}
+.sdot.on{background:var(--gold)}

@@ -114,6 +114,10 @@
           <svg viewBox="0 0 24 24" class="tile-ic"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
           <span>موسيقى وأوعية</span>
         </button>
+        <button class="tile" data-nav="breath">
+          <svg viewBox="0 0 24 24" class="tile-ic"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span>تنفس وتأمل</span>
+        </button>
       </div>
 
       <button class="last-session" id="lastSession" hidden>
@@ -272,6 +276,73 @@
     <div class="scroll-body pad-bottom" id="favList"></div>
   </section>
 
+  <!-- ===================== تنفس وتأمل ===================== -->
+  <section class="screen" id="screen-breath" data-screen="breath">
+    <div class="topbar">
+      <button class="icon-btn" data-back aria-label="رجوع">
+        <svg viewBox="0 0 24 24" class="ic"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <h2 class="page-title">تنفس وتأمل</h2>
+      <span class="icon-btn ghost"></span>
+    </div>
+
+    <div class="scroll-body pad-bottom">
+      <div class="breath-stage">
+        <div class="breath-ring"></div>
+        <div class="breath-orb" id="breathOrb"></div>
+        <div class="breath-mid">
+          <div class="breath-phase" id="breathPhase">جاهز</div>
+          <div class="breath-sec" id="breathSec">اختار نمط واضغط ابدأ</div>
+          <div class="breath-hint" id="breathHint"></div>
+        </div>
+      </div>
+      <div class="breath-stage-label" id="breathStageLabel"></div>
+
+      <div class="breath-stats">
+        <div><b id="breathCount">0</b><small>عدد الأنفاس</small></div>
+        <div><b id="breathTime">00:00</b><small>مدة الجلسة</small></div>
+      </div>
+
+      <h2 class="section-title"><span class="orn-tick"></span>النمط</h2>
+      <div class="breath-patterns" id="breathPatterns"></div>
+
+      <div class="card-block">
+        <label class="switch-row">
+          <span>إرشاد صوتي بالكلام</span>
+          <input type="checkbox" id="voiceChk" checked>
+          <i class="sw"></i>
+        </label>
+        <p style="font-size:11.5px;color:#9db6ae;margin:6px 0 0;line-height:1.7">الإرشاد الصوتي تسجيل حقيقي بصوت مصري، بيشتغل مع نغمة كل مرحلة واهتزاز خفيف، وفي الخلفية. تقدر تقفله من هنا.</p>
+      </div>
+
+      <button class="btn-gold btn-mix" id="breathStart">
+        <svg viewBox="0 0 24 24" class="ic-sm"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>
+        <span>ابدأ التنفس</span>
+      </button>
+      <button class="btn-ghost" id="breathStop" hidden>إيقاف وحفظ الجلسة</button>
+      <button class="btn-outline" id="breathDone" hidden>خلصت الحبس — كمّل</button>
+      <button class="btn-outline" id="breathEyes">وضع العينين مقفولة</button>
+
+      <div class="card-block warn">
+        <b>قبل ما تبدأ</b>
+        <p>تمارين <b>حبس النفس</b> ممنوعة في الماء، وممنوعة أثناء القيادة، وممنوعة لو عندك حالة قلبية أو ضغط أو صرع أو حمل أو مشكلة تنفسية. لو حسّيت بدوخة أو دوار أو ضيق نفس، وقف فورًا وارجع لتنفسك الطبيعي.</p>
+        <p>التطبيق مش جهاز طبي، وأي فايدة مذكورة هي «يُقال» في ممارسات الاسترخاء. اقعد في مكان هادي، وابدأ ببطء، ولو أول مرة خليك على نمط 5-5 أو تنفس الصندوق.</p>
+      </div>
+
+      <div class="card-block">
+        <b>جلساتك المحفوظة</b>
+        <div class="streak-box" id="breathStreak"></div>
+        <div id="breathHistory"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="eyes-veil" id="eyesVeil" hidden>
+    <div class="eyes-dot"></div>
+    <p>وضع العينين مقفولة</p>
+    <small>الجلسة شغالة بالصوت والاهتزاز — اضغط في أي مكان للرجوع</small>
+  </div>
+
   <!-- ===================== المزيد ===================== -->
   <section class="screen" id="screen-more" data-screen="more">
     <div class="topbar">
@@ -320,7 +391,7 @@
         <div id="savedMixes" class="saved-mixes"></div>
       </div>
 
-      <p class="version">الإصدار 1.7 — يعمل بدون إنترنت</p>
+      <p class="version">الإصدار 1.8 — يعمل بدون إنترنت</p>
     </div>
   </section>
 

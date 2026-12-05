@@ -5,6 +5,8 @@
 const SA = (function () {
   let ctx = null;
   let master = null;
+  let duck = null;
+  let voiceBus = null;
   let timerGain = null;
   let analyser = null;
   let masterVol = 0.35;
@@ -24,7 +26,15 @@ const SA = (function () {
     analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.8;
-    master.connect(timerGain);
+    /* عقدة ducking: بتخفض الموسيقى والخلفية وقت الكلام،
+       والكلام بيمشي على bus منفصل عشان ميخفضش نفسه */
+    duck = ctx.createGain();
+    duck.gain.value = 1;
+    voiceBus = ctx.createGain();
+    voiceBus.gain.value = 1;
+    master.connect(duck);
+    duck.connect(timerGain);
+    voiceBus.connect(timerGain);
     timerGain.connect(analyser);
     analyser.connect(ctx.destination);
     return ctx;
@@ -37,6 +47,16 @@ const SA = (function () {
   }
 
   function now() { return ctx ? ctx.currentTime : 0; }
+
+  /* خفض الخلفية لـ35٪ في حوالي 200 ملّي ثانية، وترجيعها بعد نهاية الكلام.
+     كله مجدول على ساعة الـAudioContext. */
+  function duckFor(at, dur) {
+    if (!duck) return;
+    try {
+      duck.gain.setTargetAtTime(0.35, Math.max(at, now()), 0.06);
+      duck.gain.setTargetAtTime(1, Math.max(at, now()) + dur + 0.12, 0.08);
+    } catch (e) {}
+  }
 
   function fadeMaster(to, sec) {
     if (!master) return;
@@ -814,6 +834,141 @@ const SA = (function () {
     };
   }
 
+  /* ---------- منظم تنفس (breath pacer) ----------
+     نغمة ناعمة مختلفة لكل مرحلة، مجدولة على ساعة الـAudioContext
+     عشان تفضل شغالة والشاشة مقفولة. الواجهة بتقرأ الحالة من pacerInfo(). */
+  let pacerState = null;
+  const PACER_TONES = {
+    in: { f: 392, f2: 466, g: 0.14, dur: 0.9 },
+    out: { f: 330, f2: 262, g: 0.14, dur: 0.9 },
+    hold: { f: 294, f2: null, g: 0.10, dur: 0.55 },
+    hold2: { f: 196, f2: null, g: 0.09, dur: 0.55 },
+    fin: { f: 466, f2: null, g: 0.12, dur: 0.26 },
+    fout: { f: 349, f2: null, g: 0.12, dur: 0.26 },
+    deep: { f: 147, f2: null, g: 0.10, dur: 1.8 },
+    peak: { f: 523, f2: null, g: 0.11, dur: 0.7 }
+  };
+
+  function makePacer(sound, out) {
+    const g = gainNode(1);
+    g.connect(out);
+    const steps = (sound.steps || []).filter((s) => s && s.d > 0);
+    const cycle = steps.reduce((a, s) => a + s.d, 0) || 1;
+    const maxCycles = sound.cycles || 0;
+    const level = sound.level == null ? 1 : sound.level;
+    /* مقاطع الكلام المسجّلة لكل مرحلة: بتتحمّل مرة واحدة وبتتجدول
+       على ساعة الصوت زي النغمة بالظبط */
+    const vmap = sound.voice || {};
+    const vbuf = {};
+    Object.keys(vmap).forEach((ph) => {
+      loadSample(vmap[ph]).then((b) => { if (b) vbuf[ph] = b; }).catch(() => {});
+    });
+    const voiceGain = sound.voiceGain == null ? 0.95 : sound.voiceGain;
+    /* جملة إضافية بتتكرر كل كام دورة (زي «استرخي» في التأمل الموجّه) */
+    const cue = sound.cue && sound.cue.url ? sound.cue : null;
+    let cueBuf = null;
+    if (cue) loadSample(cue.url).then((b) => { cueBuf = b; }).catch(() => {});
+    let alive = true;
+    let t = sound.startAt && sound.startAt > now() ? sound.startAt : now() + 0.35;
+    const st = { t0: t, steps, cycle, maxCycles, done: false, cyclesDone: 0 };
+    let i = 0;
+    let cyc = 0;
+
+    function tone(at, phase, stepDur) {
+      const tn = PACER_TONES[phase] || PACER_TONES.hold;
+      /* النغمة بتكمل معظم المرحلة (مش بليب لحظي)، عشان تقدر تتنفس
+         وعينك مقفولة من غير ما تبص على الشاشة */
+      const dur = Math.min(stepDur * 0.92, 8);
+      const gPeak = Math.max(0.0002, tn.g * level);
+      const atk = Math.min(0.3, dur * 0.3);
+      const rel = Math.min(0.45, dur * 0.3);
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      const env = gainNode(0.0001);
+      o.frequency.setValueAtTime(tn.f, at);
+      if (tn.f2) o.frequency.linearRampToValueAtTime(tn.f2, at + dur);
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.linearRampToValueAtTime(gPeak, at + atk);
+      env.gain.setValueAtTime(gPeak, at + Math.max(atk, dur - rel));
+      env.gain.linearRampToValueAtTime(0.0001, at + dur);
+      o.connect(env);
+      env.connect(g);
+      o.start(at);
+      o.stop(at + dur + 0.05);
+      setTimeout(() => { try { env.disconnect(); } catch (e) {} },
+        Math.max(0, (at - now() + dur + 0.4)) * 1000);
+    }
+
+    function playBufAt(at, b, gainMul) {
+      if (!b || gainMul <= 0) return;
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      const gv = gainNode(gainMul);
+      s.connect(gv);
+      gv.connect(voiceBus || g);
+      s.start(at);
+      duckFor(at, b.duration);
+      setTimeout(() => { try { gv.disconnect(); } catch (e) {} },
+        Math.max(0, (at - now() + b.duration + 0.4)) * 1000);
+    }
+    function voiceAt(at, phase) { playBufAt(at, vbuf[phase], voiceGain); }
+
+    function fill() {
+      if (!alive || !ctx || ctx.state !== 'running') return;
+      if (t < now() - 0.5) t = now() + 0.05;
+      let guard = 0;
+      while (t < now() + 12 && guard++ < 400) {
+        if (maxCycles && cyc >= maxCycles) { st.done = true; return; }
+        const s = steps[i % steps.length];
+        if (cue && cueBuf && i % steps.length === 0 && cyc > 0 && cyc % (cue.every || 4) === 0) {
+          playBufAt(t, cueBuf, 0.95);
+        }
+        voiceAt(t, s.phase);
+        tone(t, s.phase, s.d);
+        t += s.d;
+        i++;
+        if (i % steps.length === 0) { cyc++; st.cyclesDone = cyc; }
+      }
+    }
+    fill();
+    const id = setInterval(fill, 500);
+    pacerState = st;
+    return {
+      gain: g,
+      stop() {
+        alive = false;
+        clearInterval(id);
+        if (pacerState === st) pacerState = null;
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 400);
+      }
+    };
+  }
+
+  /* ---------- مقطع صوتي واحد (كلام مسجّل) ---------- */
+  function makeClip(sound, out) {
+    const g = gainNode(1);
+    g.connect(voiceBus || out);
+    let stopped = false;
+    let src = null;
+    loadSample(sound.url).then((buf) => {
+      if (stopped || !buf) return;
+      src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(g);
+      const at = sound.at && sound.at > now() ? sound.at : now() + 0.05;
+      src.start(at);
+      duckFor(at, buf.duration);
+    }).catch(() => {});
+    return {
+      gain: g,
+      stop() {
+        stopped = true;
+        if (src) { try { src.stop(now() + 0.05); } catch (e) {} }
+        setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 350);
+      }
+    };
+  }
+
   /* ---------- بناء طبقة من وصف صوت ---------- */
   function build(sound, out) {
     switch (sound.kind) {
@@ -823,6 +978,8 @@ const SA = (function () {
       case 'music': return makeMusic(sound, out);
       case 'modal': return makeModal(sound, out);
       case 'sample': return makeSample(sound, out);
+      case 'pacer': return makePacer(sound, out);
+      case 'clip': return makeClip(sound, out);
       case 'noise': return makeNoise(sound, out);
       case 'nature': return makeNature(sound.id, out);
       default: return makeTone(sound, out);
@@ -882,6 +1039,9 @@ const SA = (function () {
   return {
     init, resume, play, stop, stopAll, has, count, setLayerVolume,
     setMasterVolume, getMasterVolume, getAnalyser, getCtx, isRunning,
-    suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime, reverbIR
+    suspend, unsuspend, noiseBuffer, fadeOutIn, resetMaster, currentTime, reverbIR,
+    pacerInfo: () => pacerState,
+    getDuck: () => (duck ? duck.gain.value : 1),
+    clipDuration: (url) => loadSample(url).then((b) => (b ? b.duration : 0)).catch(() => 0)
   };
 })();

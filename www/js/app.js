@@ -205,7 +205,8 @@
     settings: 'sawt.settings.v1',
     last: 'sawt.last.v1',
     mix: 'sawt.mix.v1',
-    mixes: 'sawt.mixes.v1'
+    mixes: 'sawt.mixes.v1',
+    breath: 'sawt.breath.v1'
   };
   const readJSON = (k, d) => {
     try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; }
@@ -213,7 +214,7 @@
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   const settings = Object.assign(
-    { volume: 0.35, restore: true, motion: true },
+    { volume: 0.35, restore: true, motion: true, voice: true },
     readJSON(LS.settings, {})
   );
   let favs = readJSON(LS.favs, ['f432', 'srain']);
@@ -299,6 +300,7 @@
     if (body) body.scrollTop = 0;
     if (name === 'mixer') renderMix();
     if (name === 'favorites') renderFavs();
+    if (name === 'breath') { renderBreathPatterns(); renderBreathHistory(); }
   }
   function back() {
     stack.pop();
@@ -954,6 +956,7 @@
     $('#defaultVolLabel').textContent = pct(settings.volume);
     $('#autoplayChk').checked = !!settings.restore;
     $('#motionChk').checked = !!settings.motion;
+    if ($('#voiceChk')) $('#voiceChk').checked = settings.voice !== false;
     document.body.classList.toggle('no-motion', !settings.motion);
   }
 
@@ -1013,10 +1016,377 @@
   }
   setInterval(tick, 500);
 
+  /* ============ تنفس وتأمل ============ */
+  const BREATH = [
+    { id: 'box', name: 'تنفس الصندوق', desc: '4 شهيق · 4 حبس · 4 زفير · 4 حبس',
+      steps: [{ d: 4, phase: 'in' }, { d: 4, phase: 'hold' }, { d: 4, phase: 'out' }, { d: 4, phase: 'hold2' }] },
+    { id: '478', name: '4-7-8 للنوم', desc: '4 شهيق · 7 حبس · 8 زفير',
+      steps: [{ d: 4, phase: 'in' }, { d: 7, phase: 'hold' }, { d: 8, phase: 'out' }] },
+    { id: '55', name: '5-5 متساوي', desc: '5 شهيق · 5 زفير',
+      steps: [{ d: 5, phase: 'in' }, { d: 5, phase: 'out' }] },
+    { id: 'wim', name: 'ويم هوف', desc: '30 نفس سريع · حبس · نفس استرداد', program: true,
+      steps: [{ d: 2.2, phase: 'fin' }, { d: 1.8, phase: 'fout' }] },
+    { id: 'body', name: 'مسح الجسم', desc: 'تنفس 4-2-6 هادي مع توجيه كل شوية',
+      steps: [{ d: 4, phase: 'in' }, { d: 2, phase: 'hold' }, { d: 6, phase: 'out' }],
+      cue: { every: 3, url: 'audio/voice/relax.ogg' } },
+    { id: 'compassion', name: 'تأمل الرحمة', desc: '5 شهيق · 5 زفير + توجيه',
+      steps: [{ d: 5, phase: 'in' }, { d: 5, phase: 'out' }],
+      cue: { every: 4, url: 'audio/voice/relax.ogg' } },
+    { id: 'sleepmed', name: 'تأمل النوم', desc: '4-7-8 بطيء + استرخاء',
+      steps: [{ d: 4, phase: 'in' }, { d: 7, phase: 'hold' }, { d: 8, phase: 'out' }],
+      cue: { every: 2, url: 'audio/voice/relax.ogg' } },
+    { id: 'focusmed', name: 'تأمل التركيز', desc: 'تنفس الصندوق مع توجيه',
+      steps: [{ d: 4, phase: 'in' }, { d: 4, phase: 'hold' }, { d: 4, phase: 'out' }, { d: 4, phase: 'hold2' }],
+      cue: { every: 6, url: 'audio/voice/relax.ogg' } }
+  ];
+  const PHASE_AR = {
+    in: 'شهيق', hold: 'احبس', out: 'زفير', hold2: 'احبس',
+    fin: 'شهيق سريع', fout: 'زفير سريع', deep: 'احبس', peak: 'نفس استرداد'
+  };
+  /* تسجيلات الإرشاد الصوتي (بصوت مصري) — ملفات Opus جوه التطبيق */
+  const VOICE = {
+    intro: 'audio/voice/intro.ogg', inhale: 'audio/voice/inhale.ogg', exhale: 'audio/voice/exhale.ogg',
+    hold: 'audio/voice/hold.ogg', bigbreath: 'audio/voice/bigbreath.ogg',
+    inhale4: 'audio/voice/inhale4.ogg', hold4: 'audio/voice/hold4.ogg', exhale4: 'audio/voice/exhale4.ogg',
+    hold7: 'audio/voice/hold7.ogg', exhale8: 'audio/voice/exhale8.ogg',
+    relax: 'audio/voice/relax.ogg', eyesclosed: 'audio/voice/eyesclosed.ogg', return: 'audio/voice/return.ogg'
+  };
+  /* كل نمط وليه جُملته المسجّلة لكل مرحلة */
+  const PATTERN_VOICE = {
+    box: { in: VOICE.inhale4, hold: VOICE.hold4, out: VOICE.exhale4, hold2: VOICE.hold4 },
+    '478': { in: VOICE.inhale4, hold: VOICE.hold7, out: VOICE.exhale8 },
+    '55': { in: VOICE.inhale, out: VOICE.exhale },
+    wim: { fin: VOICE.inhale, fout: VOICE.exhale, peak: VOICE.bigbreath },
+    body: { in: VOICE.inhale4, hold: VOICE.hold4, out: VOICE.exhale4 },
+    compassion: { in: VOICE.inhale, out: VOICE.exhale },
+    sleepmed: { in: VOICE.inhale4, hold: VOICE.hold7, out: VOICE.exhale8 },
+    focusmed: { in: VOICE.inhale4, hold: VOICE.hold4, out: VOICE.exhale4, hold2: VOICE.hold4 }
+  };
+  /* اهتزاز مربوط بالمراحل — بيشتغل حتى لو الصوت مقفول */
+  function buzz(kind) {
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+    try {
+      if (P && P.impact) {
+        if (kind === 'double') {
+          P.impact({ style: 'MEDIUM' });
+          setTimeout(() => { try { P.impact({ style: 'MEDIUM' }); } catch (e) {} }, 150);
+        } else if (kind === 'strong') {
+          P.impact({ style: 'HEAVY' });
+          setTimeout(() => { try { P.impact({ style: 'HEAVY' }); } catch (e) {} }, 170);
+        } else {
+          P.impact({ style: 'LIGHT' });
+        }
+        return;
+      }
+    } catch (e) {}
+    if (navigator.vibrate) {
+      navigator.vibrate(kind === 'double' ? [35, 90, 35] : kind === 'strong' ? [70, 120, 70] : 28);
+    }
+  }
+  const PHASE_BUZZ = { in: 'tap', fin: 'tap', out: 'tap', fout: 'tap', hold: 'double', hold2: 'double', deep: 'double', peak: 'strong' };
+
+  /* سلسلة الأيام: يوم راحة واحد بين الجلسات ميكسرش السلسلة */
+  function dayKey(ts) {
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function streakInfo() {
+    const done = {};
+    breathHistory.forEach((h) => { done[dayKey(h.at)] = true; });
+    const DAY = 86400000;
+    let streak = 0;
+    let misses = 0;
+    for (let i = 0; i < 400; i++) {
+      const k = dayKey(Date.now() - i * DAY);
+      if (done[k]) { streak += 1; misses = 0; }
+      else if (i === 0) { /* اليوم لسه مفتوح */ }
+      else {
+        misses += 1;
+        if (misses >= 2) break;
+      }
+    }
+    return streak;
+  }
+  function renderBreathStreak() {
+    const box = $('#breathStreak');
+    if (!box) return;
+    const done = {};
+    breathHistory.forEach((h) => { done[dayKey(h.at)] = true; });
+    const DAY = 86400000;
+    let dots = '';
+    for (let i = 6; i >= 0; i--) {
+      const k = dayKey(Date.now() - i * DAY);
+      dots += '<i class="sdot' + (done[k] ? ' on' : '') + '"></i>';
+    }
+    box.innerHTML = '<div class="streak-top"><b>' + streakInfo() + '</b><span>يوم متواصل</span></div><div class="streak-dots">' + dots + '</div>';
+  }
+
+  const PHASE_HINT = {
+    in: 'شهيق هادي من الأنف',
+    hold: 'احبس النفس براحة',
+    out: 'زفير طويل من الفم',
+    hold2: 'احبس تاني',
+    fin: 'شهيق قوي من الأنف',
+    fout: 'زفير مرتاح من الفم',
+    deep: 'احبس لحد ما تحتاج تتنفس',
+    peak: 'نفس كامل، وبعدين احبس 15 ثانية'
+  };
+  const breath = { id: 'box', running: false, stage: 0, breaths: 0, lastCyc: 0, counting: true, startedAt: 0, lastPhase: '', round: 1, rounds: 3, holdBest: 0 };
+  let breathHistory = readJSON(LS.breath, []);
+
+  function breathPattern() { return BREATH.find((p) => p.id === breath.id) || BREATH[0]; }
+
+  function renderBreathPatterns() {
+    const box = $('#breathPatterns');
+    if (!box) return;
+    box.innerHTML = BREATH.map((p) =>
+      `<button class="bp${p.id === breath.id ? ' active' : ''}" data-bp="${p.id}">
+        <b>${p.name}</b><small>${p.desc}</small>
+      </button>`).join('');
+  }
+
+  function renderBreathHistory() {
+    renderBreathStreak();
+    const box = $('#breathHistory');
+    if (!box) return;
+    if (!breathHistory.length) {
+      box.innerHTML = `<p style="font-size:12px;color:#9db6ae;margin:6px 0 0">لسه مفيش جلسات محفوظة. أول ما تخلص جلسة هتتحفظ هنا.</p>`;
+      return;
+    }
+    box.innerHTML = breathHistory.slice(0, 5).map((h) => {
+      const d = new Date(h.at);
+      return `<div class="saved-mix"><span>${h.name} · ${arNum(h.breaths)} نفس · ${fmt(h.sec)}</span>
+        <small style="color:#9db6ae;font-size:10.5px">${arNum(d.getDate())}/${arNum(d.getMonth() + 1)}</small></div>`;
+    }).join('');
+  }
+
+  function breathStageSteps(stage) {
+    const p = breathPattern();
+    if (!p.program) return { steps: p.steps, cycles: 0 };
+    if (stage === 0) return { steps: p.steps, cycles: 30 };
+    if (stage === 1) return { steps: [{ d: 15, phase: 'deep' }], cycles: 0 };
+    return { steps: [{ d: 3, phase: 'in' }, { d: 15, phase: 'hold' }, { d: 5, phase: 'out' }], cycles: 1 };
+  }
+
+  function startBreathStage(stage, startAt) {
+    breath.stage = stage;
+    breath.lastCyc = 0;
+    breath.lastPhase = '';
+    breath.counting = !(breathPattern().program && stage === 1);
+    const cfg = breathStageSteps(stage);
+    const p = breathPattern();
+    const voiceMap = settings.voice === false ? {} : (stage === 1 ? {} : (PATTERN_VOICE[breath.id] || {}));
+    SA.setMasterVolume(settings.volume);
+    SA.play('breath', {
+      kind: 'pacer', steps: cfg.steps, cycles: cfg.cycles,
+      voice: voiceMap, voiceGain: 0.95, startAt: startAt,
+      cue: settings.voice === false ? null : (p.cue || null)
+    }, 0.9);
+    $('#breathDone').hidden = !(p.program && stage === 1);
+    if (p.program) {
+      const names = ['30 نفس سريع', 'حبس والرئتين فاضية', 'نفس الاسترداد'];
+      $('#breathStageLabel').textContent = 'الجولة ' + breath.round + ' من ' + breath.rounds + ' — ' + names[stage];
+    } else {
+      $('#breathStageLabel').textContent = p.desc;
+    }
+    if (p.program && stage === 1 && settings.voice !== false) {
+      SA.play('voice', { kind: 'clip', url: VOICE.hold }, 0.95);
+    }
+    buzz(stage === 1 ? 'strong' : 'tap');
+  }
+
+
+  function startBreath() {
+    breath.running = true;
+    breath.breaths = 0;
+    breath.round = 1;
+    breath.rounds = 3;
+    breath.lastPhase = '';
+    breath.startedAt = Date.now();
+    $('#breathStart').hidden = true;
+    $('#breathStop').hidden = false;
+    $('#breathCount').textContent = arNum(0);
+    $('#breathTime').textContent = fmt(0);
+    $('#breathHint').textContent = '';
+    const p = breathPattern();
+    const c = SA.getCtx();
+    const t0 = (c ? c.currentTime : 0) + 0.12;
+    if (settings.voice === false) { startBreathStage(0); toast('ابدأ التنفس من أنفك بهدوء'); return; }
+    if (p.program) {
+      /* المقدمة والتحذير بصوت مسجّل، والإيقاع يبدأ بعدها على نفس الساعة */
+      $('#breathPhase').textContent = 'استمع';
+      $('#breathSec').textContent = 'المقدمة والتحذير';
+      $('#breathStageLabel').textContent = 'مقدمة قصيرة قبل التمرين';
+      SA.play('voice', { kind: 'clip', url: VOICE.intro, at: t0 }, 0.95);
+      SA.clipDuration(VOICE.intro).then((d) => {
+        if (breath.running) startBreathStage(0, t0 + d + 0.25);
+      }).catch(() => { if (breath.running) startBreathStage(0); });
+      return;
+    }
+    /* بداية جلسة تأمل: اقفل عينيك + استرخي، وبعدهم يبدأ الإيقاع */
+    $('#breathPhase').textContent = 'استمع';
+    $('#breathSec').textContent = 'اقفل عينيك واسترخي';
+    SA.play('voice', { kind: 'clip', url: VOICE.eyesclosed, at: t0 }, 0.95);
+    Promise.all([SA.clipDuration(VOICE.eyesclosed), SA.clipDuration(VOICE.relax)]).then((ds) => {
+      if (!breath.running) return;
+      const d1 = ds[0] || 0;
+      const d2 = ds[1] || 0;
+      SA.play('voice2', { kind: 'clip', url: VOICE.relax, at: t0 + d1 + 0.1 }, 0.95);
+      startBreathStage(0, t0 + d1 + d2 + 0.35);
+    }).catch(() => { if (breath.running) startBreathStage(0); });
+  }
+
+
+  function stopBreath(save) {
+    if (!breath.running) return;
+    breath.running = false;
+    SA.stop('breath');
+    SA.stop('voice');
+    SA.stop('voice2');
+    /* جملة الرجوع للأنفاس الطبيعية في آخر الجلسة */
+    if (settings.voice !== false) SA.play('voice', { kind: 'clip', url: VOICE.return }, 0.95);
+    const sec = Math.round((Date.now() - breath.startedAt) / 1000);
+    if (save && breath.breaths > 0 && sec > 15) {
+      breathHistory.unshift({ id: breath.id, name: breathPattern().name, breaths: breath.breaths, sec, at: Date.now() });
+      breathHistory = breathHistory.slice(0, 40);
+      writeJSON(LS.breath, breathHistory);
+      renderBreathHistory();
+      toast('الجلسة اتحفظت — ' + arNum(breath.breaths) + ' نفس');
+    }
+    $('#breathStart').hidden = false;
+    $('#breathStop').hidden = true;
+    $('#breathDone').hidden = true;
+    $('#breathPhase').textContent = 'جاهز';
+    $('#breathSec').textContent = 'اختار نمط واضغط ابدأ';
+    $('#breathHint').textContent = '';
+    $('#breathStageLabel').textContent = '';
+    $('#breathOrb').style.transform = 'scale(0.6)';
+  }
+
+  /* الحركة والعدّاد بيقروا من ساعة الـAudioContext، فلو الشاشة قفلت
+     أو الـJS اتوقف، الأصوات بتكمل والعدّاد بيلحق نفسه لما يرجع. */
+  function breathTick() {
+    if (!breath.running) return;
+    const info = SA.pacerInfo();
+    const c = SA.getCtx();
+    if (!info || !c) return;
+    const el = c.currentTime - info.t0;
+    const total = info.maxCycles ? info.maxCycles * info.cycle : 0;
+    const cyclesDone = el > 0 ? Math.max(0, Math.floor(el / info.cycle)) : 0;
+    if (breath.counting && cyclesDone > breath.lastCyc) {
+      breath.breaths += cyclesDone - breath.lastCyc;
+      breath.lastCyc = cyclesDone;
+      $('#breathCount').textContent = arNum(breath.breaths);
+    }
+    /* نهاية البرنامج بتتحسب من ساعة الصوت نفسها (مش من جدولة المجدول
+       اللي بيحجز لقدام ١٢ ثانية) */
+    if (total && el >= total) {
+      const p = breathPattern();
+      if (p.program && breath.stage === 0) {
+        breath.lastCyc = 0;
+        $('#breathCount').textContent = arNum(breath.breaths);
+        buzz('strong');
+        startBreathStage(1);
+        toast('احبس والرئتين فاضية — اضغط «خلصت» لما تحتاج تتنفس');
+      } else if (p.program && breath.stage === 2) {
+        if (breath.round < breath.rounds) {
+          breath.round += 1;
+          buzz('strong');
+          startBreathStage(0);
+          toast('جولة ' + arNum(breath.round) + ' — ابدأ الـ30 نفس');
+        } else {
+          buzz('strong');
+          stopBreath(true);
+          toast('خلصت جلسة ويم هوف — ارتاح دقيقة');
+        }
+      }
+      return;
+    }
+    if (el < 0) {
+      $('#breathPhase').textContent = 'استمع';
+      $('#breathSec').textContent = 'للتعليمات';
+      return;
+    }
+    const pos = el % info.cycle;
+    let acc = 0;
+    let step = info.steps[0];
+    for (let k = 0; k < info.steps.length; k++) {
+      if (pos < acc + info.steps[k].d) { step = info.steps[k]; break; }
+      acc += info.steps[k].d;
+    }
+    const inStep = pos - acc;
+    const prog = Math.min(1, Math.max(0, inStep / step.d));
+    let scale = 0.6;
+    if (step.phase === 'in' || step.phase === 'fin') scale = 0.6 + 0.4 * prog;
+    else if (step.phase === 'out' || step.phase === 'fout') scale = 1 - 0.4 * prog;
+    else if (step.phase === 'hold' || step.phase === 'deep' || step.phase === 'peak') scale = 1;
+    $('#breathOrb').style.transform = 'scale(' + scale.toFixed(3) + ')';
+    if (step.phase !== breath.lastPhase) {
+      breath.lastPhase = step.phase;
+      if (!(breathPattern().program && breath.stage === 1)) {
+        $('#breathHint').textContent = PHASE_HINT[step.phase] || '';
+      }
+      buzz(PHASE_BUZZ[step.phase] || 'tap');
+    }
+    $('#breathPhase').textContent = PHASE_AR[step.phase] || '';
+    if (breathPattern().program && breath.stage === 1) {
+      const target = Math.min(90, 30 + 15 * (breath.round - 1));
+      $('#breathSec').textContent = fmt(Math.round(el)) + ' / ' + arNum(target) + ' ث';
+      $('#breathHint').textContent = 'لو حسّيت بدوخة أو طنين، خفّف ووقف';
+    } else {
+      $('#breathSec').textContent = arNum(Math.ceil(step.d - inStep)) + ' ث';
+    }
+    $('#breathTime').textContent = fmt(Math.round((Date.now() - breath.startedAt) / 1000));
+  }
+
+  $('#breathPatterns').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bp]');
+    if (!b) return;
+    if (breath.running) stopBreath(true);
+    breath.id = b.dataset.bp;
+    renderBreathPatterns();
+  });
+
+  $('#breathStart').addEventListener('click', () => {
+    const p = breathPattern();
+    const hasHold = p.program || p.steps.some((s) => s.phase === 'hold' || s.phase === 'hold2');
+    const holdTxt = p.program
+      ? '<b>ويم هوف:</b> 30 نفس عميق متتابع، وبعدها <b>حبس والرئتين فاضية</b>، وبعدها نفس استرداد كبير مع حبس 15 ثانية — 3 جولات.'
+      : (hasHold
+        ? 'النمط ده فيه <b>حبس نفس</b> بين الشهيق والزفير.'
+        : 'النمط ده تنفس بطيء متساوي من غير حبس.');
+    openSheet('قبل ما تبدأ', `
+      <p style="font-size:12.5px;color:#cfe0d9;line-height:1.9;margin:0 0 10px">${holdTxt}</p>
+      <p style="font-size:12.5px;color:#e8cb8f;line-height:1.9;margin:0 0 12px">
+      <b>ممنوع في الماء أو جنبه، وممنوع أثناء السواقة، وممنوع واقف — اقعد أو ارقد.</b>
+      وممنوع لو عندك حالة قلبية أو ضغط أو صرع أو حمل أو مشكلة تنفسية.
+      لو حسّيت بدوخة أو طنين أو ضيق نفس: خفّف ووقف فورًا وارجع لتنفسك الطبيعي.</p>
+      <button class="opt" data-breathstart="1"><span>فاهم، ابدأ</span><span class="chev">‹</span></button>`);
+  });
+
+  $('#breathStop').addEventListener('click', () => stopBreath(true));
+  $('#breathEyes').addEventListener('click', () => {
+    $('#eyesVeil').hidden = false;
+    if (!breath.running) toast('ابدأ الجلسة الأول، وبعدها الشاشة هتفضل مقفولة');
+  });
+  $('#eyesVeil').addEventListener('click', () => { $('#eyesVeil').hidden = true; });
+  $('#breathDone').addEventListener('click', () => startBreathStage(2));
+  $('#voiceChk').addEventListener('change', (e) => {
+    settings.voice = e.target.checked;
+    writeJSON(LS.settings, settings);
+    if (settings.voice) SA.play('voice', { kind: 'clip', url: VOICE.relax }, 0.95);
+  });
+  el.sheetBody.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-breathstart]')) return;
+    closeSheet();
+    startBreath();
+  });
+
   /* ============ الرسم الموجي ============ */
   const canvas = $('#viz');
   const cctx = canvas.getContext('2d');
   function draw() {
+    breathTick();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const size = canvas.clientWidth || 290;
     if (canvas.width !== Math.round(size * dpr)) {
@@ -1120,7 +1490,7 @@
 
   /* خطاف اختبار محلي فقط (يُفعّل مع ?shot) */
   if (location.search.indexOf('shot') >= 0) {
-    window.__dbg = { player, getMix: () => mix, getFavs: () => favs, settings, SA };
+    window.__dbg = { player, getMix: () => mix, getFavs: () => favs, settings, SA, breath, startBreathStage, stopBreath };
   }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
